@@ -44,6 +44,7 @@ if (!isset($_SESSION[$cacheKey])) {
 // Get streak status and checklist
 $streakStatus = getStreakStatus($userId, false, $selectedChecklistDate);
 $checklist = getTodayChecklist($userId, $selectedChecklistDate);
+usort($checklist, fn($a, $b) => (int) $a['completed'] <=> (int) $b['completed']);
 
 // Get water progress
 $waterGoal = $user['daily_water_oz'] ?? 64;
@@ -79,8 +80,6 @@ $milestoneCelebration = getMilestoneCelebration(
 );
 
 $challengeMode = normalizeChallengeMode($streakStatus['challenge_mode'] ?? ($user['challenge_mode'] ?? 'intermediate'));
-$calmPoints = (int) ($streakStatus['total_calm_points'] ?? 0);
-$calmLevel = (int) ($streakStatus['calm_level'] ?? getCalmLevel($calmPoints));
 $itemsDone = (int) ($streakStatus['items_completed'] ?? 0);
 $itemsRequired = (int) ($streakStatus['items_required'] ?? 7);
 
@@ -661,7 +660,6 @@ $showStreakBreakModal = (
     </div>
 </div>
 
-<div id="xpToast" class="xp-toast" aria-live="polite" hidden></div>
 
 <script>
 const WATER_ITEM_ID = 1;
@@ -694,25 +692,6 @@ function openRestartModeModal(preselect) {
 function closeRestartModeModal() {
     const modal = document.getElementById('restartModeModal');
     if (modal) modal.classList.remove('active');
-}
-
-function showXpToast(xp) {
-    if (!xp || !xp.awarded) return;
-    const el = document.getElementById('xpToast');
-    if (!el) return;
-    const sign = xp.awarded > 0 ? '+' : '';
-    el.textContent = `${sign}${xp.awarded} Calm Points`;
-    el.hidden = false;
-    el.classList.add('show');
-    const totalEl = document.getElementById('calmPointsTotal');
-    const levelEl = document.getElementById('calmLevel');
-    if (totalEl && typeof xp.total === 'number') totalEl.textContent = xp.total;
-    if (levelEl && typeof xp.level === 'number') levelEl.textContent = xp.level;
-    clearTimeout(showXpToast._t);
-    showXpToast._t = setTimeout(() => {
-        el.classList.remove('show');
-        el.hidden = true;
-    }, 2200);
 }
 
 function updatePartialDayStrip(streak) {
@@ -1031,7 +1010,24 @@ async function submitMood() {
         
         if (data.success) {
             closeModal('moodModal');
-            location.reload(); // Refresh to show updated mood
+            const item = document.querySelector('.mood-item');
+            if (item) {
+                item.classList.add('completed');
+                const check = item.querySelector('.item-check');
+                check.classList.add('checked');
+                check.innerHTML = '<i data-lucide="check"></i>';
+                const content = item.querySelector('.item-content');
+                content.querySelector('.btn-mood')?.remove();
+                let summary = content.querySelector('.mood-display-slider');
+                if (!summary) {
+                    summary = document.createElement('div');
+                    summary.className = 'mood-display-slider';
+                    content.appendChild(summary);
+                }
+                summary.textContent = moodLevel + '/10 · ' + moodLabels[moodLevel];
+                lucide.createIcons();
+            }
+            updateUI(data);
         } else {
             showFlash('error', data.error || 'Failed to save mood');
         }
@@ -1115,8 +1111,13 @@ function updateUI(data) {
     const repairsEl = document.getElementById('streakRepairsTotal');
     if (repairsEl) repairsEl.textContent = data.streak.streak_repairs;
 
-    const xp = data.xp || data.streak.xp;
-    if (xp) showXpToast(xp);
+    const pathDay = Math.min(77, data.streak.current_streak || 0);
+    const percent = Math.round(pathDay / 77 * 100);
+    document.getElementById('dailyPathDay').textContent = pathDay;
+    document.getElementById('dailyPathFill').style.width = percent + '%';
+    document.getElementById('dailyPathFill').parentElement.parentElement.setAttribute('aria-label', percent + ' percent complete');
+    document.getElementById('dailyPathPercent').textContent = percent + '% complete';
+    document.getElementById('dailyProgressText').textContent = data.streak.items_completed + '/' + data.streak.items_required + ' complete today';
 
     updatePartialDayStrip(data.streak);
     updateChallengePath(data.streak.current_streak);

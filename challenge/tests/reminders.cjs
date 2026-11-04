@@ -79,6 +79,11 @@ async function harness(options = {}) {
     assert.equal(logout.calls.schedules.length, 0, 'Signed-out devices must not schedule reminders');
     assert.ok(logout.calls.cancels.length, 'Logout must clear the existing daily reminder');
 
+    const signedOut = await harness({signedIn: false});
+    signedOut.api.open();
+    await assert.rejects(() => signedOut.api.enable(), /Sign in/);
+    assert.equal(signedOut.calls.requests, 0, 'Signed-out native installs cannot request permission');
+
     const disabled = await harness({permission: 'granted', enabled: false});
     assert.equal(disabled.calls.schedules.length, 0, 'Account preferences must be respected');
 

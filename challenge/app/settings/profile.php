@@ -24,11 +24,10 @@ include __DIR__ . '/../../includes/header.php';
     <div class="profile-editor-toolbar">
         <div>
             <h2>Make your profile feel like you</h2>
-            <p>Update your story here, then dress your avatar or customize profile style.</p>
+            <p>Update your story and customize your profile style.</p>
         </div>
         <div class="profile-editor-toolbar__actions">
             <a href="/challenge/app/member_profile.php?id=<?= (int) $userId ?>" class="btn btn-secondary btn-sm"><i data-lucide="eye"></i> View Profile</a>
-            <a href="/challenge/app/avatar.php" class="btn btn-secondary btn-sm"><i data-lucide="smile"></i> Avatar</a>
             <a href="/challenge/app/settings/shop.php" class="btn btn-primary btn-sm"><i data-lucide="palette"></i> Customize Style</a>
         </div>
     </div>
@@ -124,9 +123,6 @@ include __DIR__ . '/../../includes/header.php';
 
             <div class="form-actions profile-editor-savebar">
                 <button type="submit" class="btn btn-primary" id="profileSaveButton">Save Profile</button>
-                <a href="/challenge/app/avatar.php" class="btn btn-secondary">
-                    <i data-lucide="smile"></i> Avatar Studio
-                </a>
                 <a href="/challenge/app/settings/shop.php" class="btn btn-secondary">
                     <i data-lucide="palette"></i> Customize Style
                 </a>

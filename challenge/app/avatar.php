@@ -9,6 +9,7 @@ require_once __DIR__ . '/../includes/avatar_service.php';
 require_once __DIR__ . '/../includes/avatar_render.php';
 
 requireOnboarding();
+redirect('/challenge/app/profile.php');
 
 $user = getCurrentUser();
 $userId = (int) getCurrentUserId();

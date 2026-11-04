@@ -42,11 +42,6 @@ include __DIR__ . '/../../includes/header.php';
     <?php renderSettingsBackNav('Calm Shop'); ?>
     <?php renderSettingsAlerts($error, $success); ?>
 
-    <a class="shop-avatar-link" href="/challenge/app/avatar.php">
-        <strong>Dress your avatar</strong>
-        <small>Spend the same Calm Points on hair, clothes, hats, and fun extras.</small>
-    </a>
-
     <div class="shop-balance-bar">
         <div class="shop-balance-main">
             <span class="shop-balance-value"><?= number_format($shopState['balance']) ?></span>

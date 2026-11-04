@@ -34,19 +34,6 @@ include __DIR__ . '/../includes/header.php';
         <h1>Insights</h1>
     </div>
 
-    <section class="path-overview-card insights-path-summary">
-        <div>
-            <p class="profile-kicker"><?= $challengeMode === 'easy' ? 'Easy Challenge' : 'Intermediate Challenge' ?></p>
-            <h1>Day <?= $pathDay ?> of 77</h1>
-        </div>
-        <div class="path-overview-progress" aria-label="<?= $progressPercent ?> percent complete">
-            <div class="progress-track">
-                <div class="progress-fill-large" style="width: <?= $progressPercent ?>%"></div>
-            </div>
-            <span><?= $progressPercent ?>% complete</span>
-        </div>
-    </section>
-
     <section class="partial-day-strip <?= $dayCountsToday ? 'is-counting' : '' ?>">
         <div class="partial-day-strip__meter">
             <div class="partial-day-strip__fill" style="width: <?= $itemsRequired > 0 ? min(100, round(($itemsDone / $itemsRequired) * 100)) : 0 ?>%"></div>

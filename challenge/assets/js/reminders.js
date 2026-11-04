@@ -83,6 +83,7 @@
     }
 
     async function enable() {
+        if (!context.signedIn) throw new Error('Sign in to set up your reminders.');
         if (!supported) throw new Error(native ? 'Update Kinto to enable reminders on this device.' : 'On iPhone, add Kinto to your Home Screen in Safari first. Otherwise, use a browser that supports notifications.');
         // Called directly from the user's tap, preserving browser user activation.
         const result = plugin ? await plugin.requestPermissions() : await Notification.requestPermission();
@@ -167,6 +168,7 @@
     }
 
     function open() {
+        if (!context.signedIn || location.pathname.includes('/onboarding/')) return;
         if (overlay && !overlay.hidden) return;
         if (!overlay) {
             overlay = document.createElement('section');
@@ -229,7 +231,7 @@
         await refreshSettings();
         report();
         const installed = native || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-        if (!installed || !supported || storage.get(INTRO_KEY) || (!native && !context.signedIn)) return;
+        if (!installed || !supported || storage.get(INTRO_KEY) || !context.signedIn) return;
         if (await permission() === 'granted') return;
         // Intro never interrupts another dialog or an onboarding form.
         const showWhenReady = () => {

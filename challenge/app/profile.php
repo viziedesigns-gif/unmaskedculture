@@ -99,7 +99,6 @@ include __DIR__ . '/../includes/header.php';
 
     <?php renderSettingsHubSection('Account', function () use ($subtitles) {
         renderSettingsHubRow('/challenge/app/settings/profile.php', 'user', 'Profile Information', $subtitles['profile']);
-        renderSettingsHubRow('/challenge/app/avatar.php', 'smile', 'Avatar Studio', $subtitles['avatar'] ?? 'Dress your character');
         renderSettingsHubRow('/challenge/app/settings/shop.php', 'sparkles', 'Calm Shop', $subtitles['shop']);
         renderSettingsHubRow('/challenge/app/settings/password.php', 'lock', 'Change Password', $subtitles['password']);
     }); ?>

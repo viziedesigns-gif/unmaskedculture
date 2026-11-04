@@ -17,6 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(['ok' => false, 'error' => 'Method not allowed'], 405);
 }
 
+jsonResponse(['ok' => false, 'error' => 'Avatar Studio is unavailable.'], 403);
+
 $input = json_decode((string) file_get_contents('php://input'), true);
 if (!is_array($input)) {
     $input = $_POST;

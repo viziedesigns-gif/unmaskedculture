@@ -77,12 +77,12 @@ include __DIR__ . '/../includes/header.php';
             <div class="feed-progress-banner__top">
                 <div class="feed-progress-banner__title">
                     <span class="feed-circle-name"><?= h($circle['name']) ?></span>
-                    <a href="/challenge/app/streaks.php?circle=<?= $circleId ?>" class="streaks-entry"><i data-lucide="flame" aria-hidden="true"></i> Streak leaderboard</a>
                 </div>
                 <a id="feedSettingsLink" href="/challenge/app/settings/circles.php?circle=<?= $circleId ?>" class="feed-settings-link" title="Circle settings">
                     <i data-lucide="settings"></i>
                 </a>
             </div>
+            <a href="/challenge/app/streaks.php?circle=<?= $circleId ?>" class="streaks-entry"><i data-lucide="flame" aria-hidden="true"></i> Streak leaderboard</a>
             <div class="feed-progress-banner__members" id="feedMemberList" role="list">
                 <?php foreach ($members as $member): ?>
                     <?php
@@ -152,8 +152,8 @@ const USER_LAST_NAME = <?= json_encode($user['last_name']) ?>;
 const USER_PROFILE_PIC = <?= json_encode($user['profile_pic']) ?>;
 const USER_PROFILE_PIC_URL = <?= json_encode(profilePicUrl($user['profile_pic'] ?? null)) ?>;
 const USER_FRAME_CSS = <?= json_encode(resolveFrameCssFromId($user['equipped_frame'] ?? null)) ?>;
-const USER_USE_AVATAR = <?= !empty($user['avatar_public_face']) ? 'true' : 'false' ?>;
-const USER_AVATAR_HTML = <?= json_encode(!empty($user['avatar_public_face']) ? renderKintoAvatar(resolveEquippedAvatar($user), ['size' => 'sm', 'animate' => false]) : '') ?>;
+const USER_USE_AVATAR = <?= userUsesAvatarFace($user) ? 'true' : 'false' ?>;
+const USER_AVATAR_HTML = <?= json_encode(userUsesAvatarFace($user) ? renderKintoAvatar(resolveEquippedAvatar($user), ['size' => 'sm', 'animate' => false]) : '') ?>;
 let ACTIVE_CIRCLE_ID = <?= $circleId ?>;
 let CIRCLE_MEMBERS = <?= json_encode(array_map(static fn($m) => [
     'id' => (int) $m['id'],

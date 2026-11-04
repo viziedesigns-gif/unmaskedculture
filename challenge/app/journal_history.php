@@ -18,22 +18,30 @@ if (!($user['journal_in_app'] ?? 1)) {
     redirect('/challenge/app/dashboard.php');
 }
 
-// Pagination
-$page = max(1, (int) ($_GET['page'] ?? 1));
-$perPage = 10;
-$offset = ($page - 1) * $perPage;
-
-// Get total count
-$totalCount = dbFetchOne(
-    "SELECT COUNT(*) as count FROM mood_entries WHERE user_id = ? AND notes IS NOT NULL AND notes != ''",
+// Month folders use the journal date, which follows the member's timezone.
+$months = dbFetchAll(
+    "SELECT DATE_FORMAT(user_date, '%Y-%m') AS month, COUNT(DISTINCT user_date) AS count
+     FROM mood_entries WHERE user_id = ? AND notes IS NOT NULL AND notes != ''
+     GROUP BY DATE_FORMAT(user_date, '%Y-%m') ORDER BY month DESC",
     [$userId]
 );
-$totalEntries = (int) ($totalCount['count'] ?? 0);
-$totalPages = ceil($totalEntries / $perPage);
+$totalEntries = array_sum(array_column($months, 'count'));
+$selectedMonth = (string) ($_GET['month'] ?? '');
+$monthDate = DateTimeImmutable::createFromFormat('!Y-m', $selectedMonth);
+if (!$monthDate || $monthDate->format('Y-m') !== $selectedMonth) {
+    $selectedMonth = '';
+    $monthDate = null;
+}
+$monthStart = $monthDate ? $monthDate->format('Y-m-d') : null;
+$monthEnd = $monthDate ? $monthDate->modify('+1 month')->format('Y-m-d') : null;
+$monthCount = 0;
+foreach ($months as $month) {
+    if ($month['month'] === $selectedMonth) $monthCount = (int) $month['count'];
+}
 
 // Get journal entries with notes
 ensureWorkoutLogTable();
-$entries = dbFetchAll(
+$entries = $selectedMonth ? dbFetchAll(
     "SELECT
         me.user_date,
         me.mood_level,
@@ -52,10 +60,10 @@ $entries = dbFetchAll(
      ) wl ON wl.user_id = me.user_id AND wl.user_date = me.user_date
      LEFT JOIN workout_log workout ON workout.user_id = me.user_id AND workout.user_date = me.user_date
      WHERE me.user_id = ? AND me.notes IS NOT NULL AND me.notes != ''
-     ORDER BY me.user_date DESC 
-     LIMIT ? OFFSET ?",
-    [$userId, $userId, $perPage, $offset]
-);
+       AND me.user_date >= ? AND me.user_date < ?
+     ORDER BY me.user_date DESC",
+    [$userId, $userId, $monthStart, $monthEnd]
+) : [];
 
 $requiredChecklistItems = dbFetchAll(
     "SELECT id, name, icon FROM daily_checklist_items
@@ -111,9 +119,7 @@ include __DIR__ . '/../includes/header.php';
             <h1>Journal History</h1>
             <p>Review your past entries</p>
         </div>
-        <a href="/challenge/app/export_journal.php" class="btn btn-secondary">
-            <i data-lucide="download"></i> Export
-        </a>
+
     </div>
 
     <?php if ($totalEntries === 0): ?>
@@ -125,11 +131,20 @@ include __DIR__ . '/../includes/header.php';
                 <i data-lucide="plus"></i> Write Entry
             </a>
         </div>
-    <?php else: ?>
-        <div class="entries-count">
-            <span>Showing <?= count($entries) ?> of <?= $totalEntries ?> journal entries</span>
+    <?php elseif (!$selectedMonth): ?>
+        <div class="journal-months">
+            <?php foreach ($months as $month): ?>
+                <?php $folderDate = new DateTimeImmutable($month['month'] . '-01'); ?>
+                <a class="journal-month-folder" href="?month=<?= h($month['month']) ?>">
+                    <i data-lucide="folder" aria-hidden="true"></i>
+                    <span><strong><?= h($folderDate->format('F Y')) ?></strong><small><?= (int) $month['count'] ?> journals / <?= $folderDate->format('t') ?> days</small></span>
+                    <i data-lucide="chevron-right" aria-hidden="true"></i>
+                </a>
+            <?php endforeach; ?>
         </div>
-
+    <?php else: ?>
+        <a class="btn btn-secondary" href="/challenge/app/journal_history.php"><i data-lucide="arrow-left"></i> All months</a>
+        <h2 class="journal-month-heading"><?= h($monthDate->format('F Y')) ?></h2>
         <div class="journal-entries accordion">
             <?php foreach ($entries as $index => $entry): ?>
                 <?php
@@ -229,49 +244,10 @@ include __DIR__ . '/../includes/header.php';
             }
         }
         </script>
-
-        <?php if ($totalPages > 1): ?>
-            <nav class="pagination">
-                <?php if ($page > 1): ?>
-                    <a href="?page=<?= $page - 1 ?>" class="pagination-link prev">
-                        ← Previous
-                    </a>
-                <?php endif; ?>
-                
-                <div class="pagination-numbers">
-                    <?php
-                    $startPage = max(1, $page - 2);
-                    $endPage = min($totalPages, $page + 2);
-                    
-                    if ($startPage > 1) {
-                        echo '<a href="?page=1" class="pagination-link">1</a>';
-                        if ($startPage > 2) {
-                            echo '<span class="pagination-ellipsis">...</span>';
-                        }
-                    }
-                    
-                    for ($i = $startPage; $i <= $endPage; $i++) {
-                        $activeClass = $i === $page ? 'active' : '';
-                        echo "<a href=\"?page=$i\" class=\"pagination-link $activeClass\">$i</a>";
-                    }
-                    
-                    if ($endPage < $totalPages) {
-                        if ($endPage < $totalPages - 1) {
-                            echo '<span class="pagination-ellipsis">...</span>';
-                        }
-                        echo "<a href=\"?page=$totalPages\" class=\"pagination-link\">$totalPages</a>";
-                    }
-                    ?>
-                </div>
-                
-                <?php if ($page < $totalPages): ?>
-                    <a href="?page=<?= $page + 1 ?>" class="pagination-link next">
-                        Next →
-                    </a>
-                <?php endif; ?>
-            </nav>
-        <?php endif; ?>
     <?php endif; ?>
+    <footer class="journal-history-footer">
+        <span class="entries-count"><?= $selectedMonth ? $monthCount . ' journals / ' . $monthDate->format('t') . ' days' : $totalEntries . ' journal entries' ?></span>
+        <a href="/challenge/app/export_journal.php" class="btn btn-secondary"><i data-lucide="download"></i> Export</a>
+    </footer>
 </div>
-
 <?php include __DIR__ . '/../includes/footer.php'; ?>

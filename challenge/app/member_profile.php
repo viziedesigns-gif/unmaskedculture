@@ -220,9 +220,6 @@ include __DIR__ . '/../includes/header.php';
                     <a href="/challenge/app/settings/profile.php" class="btn btn-secondary btn-sm">
                         <i data-lucide="pencil"></i><span>Edit</span>
                     </a>
-                    <a href="/challenge/app/avatar.php" class="btn btn-secondary btn-sm">
-                        <i data-lucide="smile"></i><span>Avatar</span>
-                    </a>
                     <a href="/challenge/app/settings/shop.php" class="btn btn-secondary btn-sm">
                         <i data-lucide="palette"></i><span>Customize</span>
                     </a>

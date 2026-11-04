@@ -16,17 +16,6 @@ return [
         'link_label' => 'Manage reminders',
     ],
     [
-        'published_at' => '2026-08-23T16:35:00-04:00',
-        'title' => 'Meet Avatar Studio',
-        'items' => [
-            'Added Avatar Studio, a Duolingo-style character you can dress with Calm Points.',
-            'Everyone starts with a basic free avatar. Hair, eyes, clothes, hats, and fun extras unlock in the shop trays.',
-            'Choose whether your avatar or your photo is your public face on Feed, Circles, and your profile.',
-        ],
-        'href' => '/challenge/app/avatar.php',
-        'link_label' => 'Open Avatar Studio',
-    ],
-    [
         'published_at' => '2026-08-19T12:00:00-04:00',
         'title' => 'Meet Jar',
         'items' => [

@@ -131,7 +131,7 @@ function resolveEquippedAvatar(array $user): array {
 }
 
 function userUsesAvatarFace(array $user): bool {
-    return !empty($user['avatar_public_face']);
+    return false; // Avatar profile pictures are currently disabled.
 }
 
 function userOwnsAvatarItem(int $userId, string $itemId): bool {

@@ -94,9 +94,17 @@ if (!headers_sent()) {
                 <span class="mobile-brand__tagline">Your daily space</span>
             </span>
         </a>
+        <?php if (isset($streakStatus) && basename($_SERVER['PHP_SELF']) === 'dashboard.php'): ?>
+        <a href="/challenge/app/streaks.php" class="mobile-header__streak" aria-label="Open streak calendar">
+            <i data-lucide="flame" aria-hidden="true"></i>
+            <strong class="streak-count"><?= (int) $streakStatus['current_streak'] ?></strong>
+            <span>day streak</span>
+        </a>
+        <?php else: ?>
         <a href="/challenge/app/settings/notifications.php" class="mobile-header__settings" aria-label="Reminder settings">
             <i data-lucide="bell"></i>
         </a>
+        <?php endif; ?>
     </header>
     <?php endif; ?>
 
