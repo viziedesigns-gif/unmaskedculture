@@ -154,6 +154,7 @@ $bodyClass = 'onboarding-page';
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= h(assetUrl('/challenge/assets/css/style.css')) ?>">
     <script src="<?= h(assetUrl('/challenge/assets/js/app.js')) ?>" defer></script>
+    <script src="<?= h(assetUrl('/challenge/assets/js/profile-photo.js')) ?>" defer></script>
 </head>
 <body class="<?= h($bodyClass) ?>">
     <!-- Google Tag Manager (noscript) -->
@@ -204,8 +205,8 @@ $bodyClass = 'onboarding-page';
                 </div>
                 <div class="form-group">
                     <label for="profile_pic">Profile Picture (optional)</label>
-                    <input type="file" id="profile_pic" name="profile_pic" accept="image/jpeg,image/png,image/gif,image/webp">
-                    <small class="form-hint" id="profilePicHint">JPG, PNG, GIF, or WebP up to 5 MB.</small>
+                    <input type="file" id="profile_pic" name="profile_pic" accept="image/jpeg,image/png,image/gif,image/webp" aria-describedby="profilePicHint" data-profile-photo>
+                    <small class="form-hint" id="profilePicHint" role="status">JPG, PNG, GIF, or WebP up to 5 MB.</small>
                 </div>
                 <details class="onboarding-details" <?= ($error !== '' || $formValues['profile_bio'] !== '' || $formValues['profile_prompt_answer'] !== '') ? 'open' : '' ?>>
                     <summary>Optional bio & prompt for your circle</summary>
@@ -239,24 +240,15 @@ $bodyClass = 'onboarding-page';
     <script>
         (() => {
             const form = document.getElementById('profileOnboardingForm');
-            const file = document.getElementById('profile_pic');
-            const hint = document.getElementById('profilePicHint');
             const button = document.getElementById('profileContinueButton');
-            if (file) file.addEventListener('change', () => {
-                const selected = file.files && file.files[0];
-                if (selected && selected.size > 5 * 1024 * 1024) {
-                    file.value = '';
-                    hint.textContent = 'That photo is over 5 MB. Choose a smaller photo; your other answers are unchanged.';
-                    hint.style.color = 'var(--danger, #b91c1c)';
-                    file.focus();
-                } else {
-                    hint.textContent = 'JPG, PNG, GIF, or WebP up to 5 MB.';
-                    hint.style.color = '';
-                }
-            });
-            if (form) form.addEventListener('submit', () => {
+            if (form) form.addEventListener('submit', event => {
+                if (event.defaultPrevented) return;
                 button.disabled = true;
                 button.textContent = 'Saving…';
+            });
+            window.addEventListener('pageshow', () => {
+                button.disabled = false;
+                button.innerHTML = 'Save &amp; Continue <span class="btn-arrow">&rarr;</span>';
             });
         })();
     </script>

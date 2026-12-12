@@ -106,8 +106,8 @@ include __DIR__ . '/../../includes/header.php';
             <div class="form-group profile-photo-control">
                 <label for="profile_pic">Profile Picture</label>
                 <input type="file" id="profile_pic" name="profile_pic"
-                       accept="image/jpeg,image/png,image/gif,image/webp">
-                <p class="form-hint">JPG, PNG, GIF, or WebP up to 5 MB.</p>
+                       accept="image/jpeg,image/png,image/gif,image/webp" aria-describedby="profilePhotoHelp" data-profile-photo>
+                <p class="form-hint" id="profilePhotoHelp" role="status">JPG, PNG, GIF, or WebP up to 5 MB.</p>
             </div>
 
             <div class="form-group banner-framing-controls">
@@ -131,6 +131,7 @@ include __DIR__ . '/../../includes/header.php';
     </div>
 </div>
 
+<script src="<?= h(assetUrl('/challenge/assets/js/profile-photo.js')) ?>" defer></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const editorPreview = document.getElementById('profileEditorPreview');
@@ -160,23 +161,22 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     [firstName, lastName].forEach((input) => input?.addEventListener('input', updateName));
 
-    photo?.addEventListener('change', () => {
-        const file = photo.files && photo.files[0];
-        if (!file) return;
-        if (file.size > 5 * 1024 * 1024) {
-            photo.value = '';
-            showFlash('error', 'Choose a profile photo under 5 MB.');
-            return;
+    const savedCover = cover?.getAttribute('src');
+    let previewUrl;
+    photo?.addEventListener('profilephotoready', event => {
+        if (!cover) return;
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = event.detail ? URL.createObjectURL(event.detail) : undefined;
+        if (previewUrl || savedCover) {
+            cover.src = previewUrl || savedCover;
+        } else {
+            cover.removeAttribute('src');
         }
-        const url = URL.createObjectURL(file);
-        if (cover) {
-            cover.src = url;
-            cover.hidden = false;
-        }
+        cover.hidden = !(previewUrl || savedCover);
     });
 
-    form?.addEventListener('submit', () => {
-        if (!saveButton) return;
+    form?.addEventListener('submit', event => {
+        if (!saveButton || event.defaultPrevented) return;
         saveButton.disabled = true;
         saveButton.textContent = 'Saving…';
     });
