@@ -6,4 +6,9 @@
     <string name="title_activity_main">Kinto</string>
     <string name="package_name">org.unmaskedculture.kinto</string>
     <string name="custom_url_scheme">org.unmaskedculture.kinto</string>
+    <string name="update_title">A new Kinto is ready</string>
+    <string name="update_description">Get the latest improvements and fixes from Google Play. You can also update later.</string>
+    <string name="update_now">Update on Google Play</string>
+    <string name="update_later">Not now</string>
+    <string name="update_unavailable">Couldn’t open Google Play. Search for Kinto in the Play Store to update.</string>
 </resources>

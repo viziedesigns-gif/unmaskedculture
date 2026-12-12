@@ -6,10 +6,15 @@ $profileCsrfToken = $_SESSION['profile_csrf_token'] ?? bin2hex(random_bytes(32))
 $_SESSION['profile_csrf_token'] = $profileCsrfToken;
 $profileForm = $user;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $error !== '') {
-    foreach (['first_name', 'last_name', 'timezone', 'profile_bio', 'profile_prompt_key', 'profile_prompt_answer', 'profile_banner_x', 'profile_banner_y', 'profile_banner_zoom'] as $field) {
-        if (array_key_exists($field, $_POST)) $profileForm[$field] = $_POST[$field];
+    foreach (['first_name', 'last_name', 'timezone', 'primary_goal', 'profile_bio', 'profile_prompt_key', 'profile_prompt_answer', 'profile_banner_x', 'profile_banner_y', 'profile_banner_zoom'] as $field) {
+        if (is_string($_POST[$field] ?? null)) $profileForm[$field] = $_POST[$field];
     }
     $profileForm['profile_visible'] = isset($_POST['profile_visible']) ? 1 : 0;
+    $profileForm['share_circle_progress'] = isset($_POST['share_circle_progress']) ? 1 : 0;
+}
+// Intl may return a legacy IANA alias (e.g. Asia/Calcutta).
+if (!empty($profileForm['timezone']) && !isset($timezones[$profileForm['timezone']])) {
+    $timezones[$profileForm['timezone']] = str_replace('_', ' ', $profileForm['timezone']);
 }
 $profileDisplayName = trim((string) (($profileForm['first_name'] ?? '') . ' ' . ($profileForm['last_name'] ?? '')));
 $profileDisplayName = $profileDisplayName !== '' ? $profileDisplayName : 'Your name';
@@ -57,10 +62,19 @@ include __DIR__ . '/../../includes/header.php';
                 <div class="form-group">
                     <label for="last_name">Last Name</label>
                     <input type="text" id="last_name" name="last_name"
-                           value="<?= h($profileForm['last_name']) ?>" autocomplete="family-name" required>
+                           value="<?= h($profileForm['last_name']) ?>" autocomplete="family-name" maxlength="100">
                 </div>
             </div>
 
+            <div class="form-group">
+                <label for="primary_goal">Primary goal (private)</label>
+                <select id="primary_goal" name="primary_goal" class="form-select">
+                    <option value="">No goal selected</option>
+                    <?php foreach (primaryGoals() as $key => $label): ?>
+                        <option value="<?= h($key) ?>" <?= ($profileForm['primary_goal'] ?? '') === $key ? 'selected' : '' ?>><?= h($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
             <div class="form-group">
                 <label for="timezone">Timezone</label>
                 <select id="timezone" name="timezone" class="form-select">
@@ -96,10 +110,23 @@ include __DIR__ . '/../../includes/header.php';
                           placeholder="Answer in a way your circle can encourage you."><?= h($profileForm['profile_prompt_answer'] ?? '') ?></textarea>
             </div>
 
-            <div class="profile-editor-section-heading"><span>Sharing</span><p>Control whether your profile can be opened from a shared link.</p></div>
+            <div class="form-group">
+                <label for="profileTone">Profile color</label>
+                <select class="form-select" id="profileTone" name="profile_tone">
+                    <?php foreach (['grove' => 'Grove', 'dusk' => 'Dusk', 'terracotta' => 'Terracotta'] as $tone => $label): ?>
+                        <option value="<?= h($tone) ?>" <?= ($profileForm['profile_tone'] ?? 'grove') === $tone ? 'selected' : '' ?>><?= h($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="profile-editor-section-heading"><span>Sharing</span><p>Anyone with your public link can see your name, photo, bio, and prompt.</p></div>
             <label class="checkbox-large profile-visible-choice profile-visibility-card">
                 <input type="checkbox" name="profile_visible" value="1" <?= !empty($profileForm['profile_visible']) ? 'checked' : '' ?>>
                 <span class="checkbox-label">Make my profile public and shareable</span>
+            </label>
+
+            <label class="checkbox-large profile-visible-choice profile-visibility-card">
+                <input type="checkbox" name="share_circle_progress" value="1" <?= !empty($profileForm['share_circle_progress']) ? 'checked' : '' ?>>
+                <span class="checkbox-label">Share my checklist scores and streak calendar with my Circles</span>
             </label>
 
             <div class="profile-editor-section-heading"><span>Photo &amp; framing</span><p>Your photo becomes both the cover and avatar. Adjust the cover without changing the original.</p></div>

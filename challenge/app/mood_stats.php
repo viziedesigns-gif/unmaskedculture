@@ -34,6 +34,13 @@ include __DIR__ . '/../includes/header.php';
         <h1>Insights</h1>
     </div>
 
+    <?php renderSettingsHubSection('Mood & Reflection', function () use ($user) {
+        renderSettingsHubRow('/challenge/app/insight_mood.php', 'activity', 'Mood Insights', 'Mood averages, trends, and history');
+        if (!empty($user['journal_in_app'])) {
+            renderSettingsHubRow('/challenge/app/journal_history.php', 'book-open', 'Journal History', 'Review and search your earlier notes');
+        }
+    }); ?>
+
     <section class="partial-day-strip <?= $dayCountsToday ? 'is-counting' : '' ?>">
         <div class="partial-day-strip__meter">
             <div class="partial-day-strip__fill" style="width: <?= $itemsRequired > 0 ? min(100, round(($itemsDone / $itemsRequired) * 100)) : 0 ?>%"></div>
@@ -116,11 +123,13 @@ include __DIR__ . '/../includes/header.php';
         </div>
     </div>
 
-    <?php renderSettingsHubSection('Track Your Patterns', function () {
-        renderSettingsHubRow('/challenge/app/insight_mood.php', 'activity', 'Mood Insights', 'Mood averages, trends, and history');
+    <?php renderSettingsHubSection('Health', function () use ($user) {
         renderSettingsHubRow('/challenge/app/insight_water.php', 'droplets', 'Water Tracking', 'Hydration totals and goal days');
-        renderSettingsHubRow('/challenge/app/insight_weight.php', 'scale', 'Weight & BMI', 'Weight logs, BMI, and body metrics');
-        renderSettingsHubRow('/challenge/app/journal_history.php', 'book-open', 'Past Journal Entries', 'Review previous reflections and mood notes');
+        if (!empty($user['weight_lbs'])) {
+            renderSettingsHubRow('/challenge/app/insight_weight.php', 'scale', 'Weight & BMI', 'Your weight logs and body metrics');
+        } else {
+            renderSettingsHubRow('/challenge/app/settings/health.php', 'sliders-horizontal', 'Health Settings', 'Manage water and optional weight tracking');
+        }
     }); ?>
 </div>
 

@@ -147,6 +147,9 @@ function ensurePublicProfileColumns(): void {
         'profile_prompt_key' => "ALTER TABLE users ADD COLUMN profile_prompt_key VARCHAR(50) DEFAULT NULL AFTER profile_bio",
         'profile_prompt_answer' => "ALTER TABLE users ADD COLUMN profile_prompt_answer TEXT DEFAULT NULL AFTER profile_prompt_key",
         'profile_visible' => "ALTER TABLE users ADD COLUMN profile_visible TINYINT(1) NOT NULL DEFAULT 0 AFTER profile_prompt_answer",
+        'share_circle_progress' => "ALTER TABLE users ADD COLUMN share_circle_progress TINYINT(1) NOT NULL DEFAULT 0",
+        'primary_goal' => "ALTER TABLE users ADD COLUMN primary_goal VARCHAR(32) DEFAULT NULL",
+        'profile_tone' => "ALTER TABLE users ADD COLUMN profile_tone VARCHAR(16) DEFAULT NULL",
         'profile_banner_x' => "ALTER TABLE users ADD COLUMN profile_banner_x TINYINT UNSIGNED NOT NULL DEFAULT 50 AFTER profile_visible",
         'profile_banner_y' => "ALTER TABLE users ADD COLUMN profile_banner_y TINYINT UNSIGNED NOT NULL DEFAULT 50 AFTER profile_banner_x",
         'profile_banner_zoom' => "ALTER TABLE users ADD COLUMN profile_banner_zoom DECIMAL(4,2) NOT NULL DEFAULT 1.00 AFTER profile_banner_y",
@@ -290,6 +293,9 @@ function getCurrentUser(): ?array {
         hasPublicProfileColumn('profile_prompt_key') ? 'profile_prompt_key' : 'NULL AS profile_prompt_key',
         hasPublicProfileColumn('profile_prompt_answer') ? 'profile_prompt_answer' : 'NULL AS profile_prompt_answer',
         hasPublicProfileColumn('profile_visible') ? 'profile_visible' : '0 AS profile_visible',
+        hasPublicProfileColumn('share_circle_progress') ? 'share_circle_progress' : '0 AS share_circle_progress',
+        hasPublicProfileColumn('primary_goal') ? 'primary_goal' : 'NULL AS primary_goal',
+        hasPublicProfileColumn('profile_tone') ? 'profile_tone' : 'NULL AS profile_tone',
         hasPublicProfileColumn('profile_banner_x') ? 'profile_banner_x' : '50 AS profile_banner_x',
         hasPublicProfileColumn('profile_banner_y') ? 'profile_banner_y' : '50 AS profile_banner_y',
         hasPublicProfileColumn('profile_banner_zoom') ? 'profile_banner_zoom' : '1.00 AS profile_banner_zoom',
@@ -315,10 +321,6 @@ function getCurrentUser(): ?array {
     if ($row && (int) $_SESSION['auth_version'] !== (int) ($row['auth_version'] ?? 1)) {
         logoutUser();
         redirect('/challenge/app/?session=expired');
-    }
-    // Enroll an existing, validated session as well as fresh sign-ins.
-    if ($row && !isset($_COOKIE[DEVICE_AUTH_COOKIE])) {
-        rememberDeviceLogin((int) $row['id'], (int) $row['auth_version']);
     }
     if ($row && hasPublicProfileColumn('last_active_at')) {
         $lastActive = !empty($row['last_active_at']) ? strtotime($row['last_active_at'] . ' UTC') : 0;
@@ -364,9 +366,10 @@ function requireOnboarding(): void {
  * Register a new user
  * @param string $email
  * @param string $password
+ * @param string $name
  * @return array [bool success, int|string userIdOrError]
  */
-function registerUser(string $email, string $password): array {
+function registerUser(string $email, string $password, string $name): array {
     $email = strtolower(trim($email));
     
     // Check if email already exists
@@ -395,9 +398,9 @@ function registerUser(string $email, string $password): array {
         
         // Insert user (3 streak repairs max per challenge)
         dbQuery(
-            "INSERT INTO users (email, password_hash, timezone, streak_repairs, created_at) 
-             VALUES (?, ?, ?, 3, NOW())",
-            [$email, $passwordHash, DEFAULT_TIMEZONE]
+            "INSERT INTO users (email, password_hash, first_name, timezone, streak_repairs, created_at)
+             VALUES (?, ?, ?, ?, 3, NOW())",
+            [$email, $passwordHash, $name, DEFAULT_TIMEZONE]
         );
         
         $userId = (int) dbLastId();
@@ -426,7 +429,7 @@ function registerUser(string $email, string $password): array {
  * @param string $password
  * @return array [bool success, string message]
  */
-function loginUser(string $email, string $password): array {
+function loginUser(string $email, string $password, bool $remember = false): array {
     $email = strtolower(trim($email));
     
     ensureAdminInfrastructure();
@@ -451,7 +454,11 @@ function loginUser(string $email, string $password): array {
     // Regenerate session ID for security
     session_regenerate_id(true);
     clearFlash();
-    rememberDeviceLogin((int) $user['id'], (int) ($user['auth_version'] ?? 1));
+    if ($remember) {
+        rememberDeviceLogin((int) $user['id'], (int) ($user['auth_version'] ?? 1));
+    } else {
+        forgetDeviceLogin();
+    }
     
     return [true, $user['onboarding_completed'] ? 'dashboard' : 'onboarding'];
 }
@@ -509,7 +516,7 @@ function logoutUser(): void {
 function updateUserProfile(int $userId, array $data): bool {
     $allowedFields = [
         'first_name', 'last_name', 'dob', 'profile_pic', 'timezone',
-        'profile_bio', 'profile_prompt_key', 'profile_prompt_answer', 'profile_visible',
+        'profile_bio', 'profile_prompt_key', 'profile_prompt_answer', 'profile_visible', 'share_circle_progress', 'profile_tone', 'primary_goal',
         'profile_banner_x', 'profile_banner_y', 'profile_banner_zoom', 'profile_banner_text_color', 'public_profile_slug',
         'weight_lbs', 'height_inches', 'age', 'bmi', 'daily_water_oz',
         'water_bottle_oz',
@@ -584,7 +591,7 @@ function updatePassword(int $userId, string $currentPassword, string $newPasswor
     dbQuery("UPDATE users SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ?", [$newHash, $userId]);
     $version = dbFetchOne("SELECT auth_version FROM users WHERE id = ?", [$userId]);
     $_SESSION['auth_version'] = (int) ($version['auth_version'] ?? 1);
-    rememberDeviceLogin($userId, $_SESSION['auth_version']);
+    if (deviceCookieParts()) rememberDeviceLogin($userId, $_SESSION['auth_version']);
     clearCurrentUserCache();
     
     return [true, 'Password updated successfully'];

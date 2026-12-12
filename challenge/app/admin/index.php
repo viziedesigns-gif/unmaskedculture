@@ -31,6 +31,7 @@ include __DIR__ . '/../../includes/header.php';
 <div class="admin-shell admin-console">
     <section class="page-header admin-header"><div><p class="admin-eyebrow">Super Admin</p><h1>Support Console</h1><p>Account support, app health, and notification operations.</p></div><a class="btn btn-secondary" href="/challenge/app/dashboard.php">Back to app</a></section>
     <nav class="admin-console-nav" aria-label="Admin console">
+        <a href="/challenge/app/admin/safety.php"><i data-lucide="shield"></i><span>Safety reports</span></a>
         <a href="/challenge/app/admin/users.php"><i data-lucide="users"></i><span>Users</span></a>
         <a href="/challenge/app/admin/notifications.php"><i data-lucide="bell"></i><span>Push</span></a>
         <a href="/challenge/app/admin/email_campaigns.php"><i data-lucide="mail"></i><span>Email</span></a>

@@ -17,7 +17,11 @@
         if (!changed.length) return;
         const before = new Map(items.map(item => [item, item.getBoundingClientRect()]));
         items.sort((a, b) => Number(a.classList.contains('completed')) - Number(b.classList.contains('completed')) || original.get(a) - original.get(b));
+        const focused = document.activeElement;
         items.forEach(item => list.appendChild(item));
+        if (focused instanceof HTMLElement && list.contains(focused) && document.activeElement !== focused) {
+            focused.focus({preventScroll: true});
+        }
         for (const item of items) {
             const done = item.classList.contains('completed');
             if (done) completed.add(item); else completed.delete(item);

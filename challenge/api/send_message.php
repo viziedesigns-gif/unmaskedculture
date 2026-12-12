@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/push_service.php';
 require_once __DIR__ . '/../includes/feed_service.php';
 require_once __DIR__ . '/../includes/shop_service.php';
+require_once __DIR__ . '/../includes/safety_service.php';
 
 header('Content-Type: application/json');
 
@@ -94,12 +95,12 @@ try {
                 );
             }
             $recipientIds = array_map(static fn($row) => (int) $row['user_id'], $recipients);
+            $recipientIds = array_values(array_filter($recipientIds, static fn($id) => canNotifyCircleMember($id, (int) $userId, $circleId, in_array($id, $mentionedIds, true))));
             if (!empty($recipientIds)) {
-                $pushMessage = preg_replace('/@\[([^\]]+)\]\(\d+\)/', '@$1', $message) ?: $message;
                 sendPushToUsers(
                     $recipientIds,
-                    ($newMessage['first_name'] ?? 'Someone') . ($mentionedIds ? ' mentioned you' : ' posted in your Feed'),
-                    substr($pushMessage, 0, 140),
+                    'Kinto',
+                    'You have a new Circle update.',
                     '/challenge/app/feed.php?circle=' . $circleId
                 );
             }

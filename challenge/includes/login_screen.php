@@ -52,7 +52,8 @@ if (!defined('SESSION_NAME')) { http_response_code(404); exit; }
         .tagline { font-size: 12px; }
         .submit { background: var(--primary); font-family: var(--font-sans); }
         .toggle { font-family: var(--font-sans); }
-        .remember { font-size: 12px; }
+        .remember { display: flex; align-items: center; gap: 9px; font-size: 14px; min-height: 44px; margin: 0 0 8px; }
+        #login-form .remember input { width: 20px; height: 20px; margin: 0; accent-color: #243e32; }
     </style>
     <script src="<?= h(assetUrl('/challenge/assets/js/reminders.js')) ?>" defer></script>
 </head>
@@ -84,8 +85,8 @@ if (!defined('SESSION_NAME')) { http_response_code(404); exit; }
                 </div>
             </div>
             <a class="reset" href="/challenge/app/forgot_password.php">Forgot password?</a>
+            <label class="remember"><input type="checkbox" name="remember_device" value="1"> Remember this device</label>
             <button class="submit" type="submit">Sign in</button>
-            <p class="remember">Your sign-in is remembered on this device.</p>
         </form>
         <p class="signup">New to Kinto? <a href="<?= h($registerUrl) ?>">Create an account</a></p>
     </section>

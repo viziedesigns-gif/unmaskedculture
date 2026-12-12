@@ -14,7 +14,7 @@ async function harness(options = {}) {
         addListener: async () => ({}), cancel: async value => { calls.cancels.push(value); },
         createChannel: async () => {}, schedule: async value => { calls.schedules.push(value); }
     };
-    const context = {signedIn: options.signedIn !== false, userId: 7, enabled: options.enabled !== false, time: options.time || '07:30'};
+    const context = {signedIn: options.signedIn !== false, userId: 7, enabled: options.enabled !== false, time: options.time || '07:30', pausedThrough: options.pausedThrough};
     const sandbox = {
         console, Uint8Array, Date, atob,
         localStorage: {getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value)},
@@ -66,7 +66,7 @@ async function harness(options = {}) {
     assert.equal(fresh.stored.get('kintoReminderIntroV1'), 'enabled');
     await fresh.api.disable();
     assert.equal(fresh.stored.get('kintoRemindersOff'), '1');
-    assert.deepEqual(Array.from(fresh.calls.cancels.at(-1).notifications, value => value.id), [17001, 17002]);
+    assert.deepEqual(Array.from(fresh.calls.cancels.at(-1).notifications, value => value.id), [17001, 17002, 17003]);
     const count = fresh.calls.schedules.length;
     await fresh.api.syncNative();
     assert.equal(fresh.calls.schedules.length, count, 'Device opt-out survives page loads');
@@ -90,6 +90,19 @@ async function harness(options = {}) {
     const returning = await harness({permission: 'granted', time: '21:15'});
     assert.equal(returning.calls.requests, 0, 'Existing permission must not be requested again');
     assert.equal(returning.calls.schedules[0].notifications[0].schedule.on.hour, 21);
+
+    const pause = new Date();
+    pause.setDate(pause.getDate() + 2);
+    const pauseDate = [pause.getFullYear(), String(pause.getMonth() + 1).padStart(2, '0'), String(pause.getDate()).padStart(2, '0')].join('-');
+    const resting = await harness({permission: 'granted', pausedThrough: pauseDate});
+    const returnReminder = resting.calls.schedules[0].notifications[0];
+    assert.equal(returnReminder.id, 17003);
+    pause.setDate(pause.getDate() + 1);
+    pause.setHours(7, 30, 0, 0);
+    assert.equal(returnReminder.schedule.at.getTime(), pause.getTime(), 'No daily reminders until the break ends');
+    assert.equal(returnReminder.schedule.repeats, undefined, 'Only one reminder is queued until Kinto reopens');
+    await resting.api.disable();
+    assert.ok(resting.calls.cancels.at(-1).notifications.some(entry => entry.id === 17003));
 
     const oldApp = await harness({pluginMissing: true});
     await assert.rejects(() => oldApp.api.enable(), /Update Kinto/);

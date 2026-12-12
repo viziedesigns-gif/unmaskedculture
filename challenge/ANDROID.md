@@ -35,11 +35,41 @@ After changing `capacitor.config.json`, installed Capacitor plugins, or files in
 Because the app displays the production PHP site, normal server-side web changes
 do not require a new APK. Native configuration or plugin changes do.
 
-## Current build: 1.2.0 (version code 4)
+## Current build 1.2.1 (version code 7)
+
+When Kinto opens or returns to the foreground, it checks Google Play for a
+higher version available to this user. The prompt links directly to the
+Kinto listing and falls back to the browser. Dismissing it or opening the
+listing quiets that version for 24 hours. Hosted page changes do not trigger
+the Android prompt.
+
+The first release containing this check must already be installed. For a
+store test, install that build through Google Play and make a higher version
+available to the same tester. See [Google's update test instructions](https://developer.android.com/guide/playcore/in-app-updates/test).
+The emulator tests in PlayUpdatePromptTest simulate Play availability and
+intercept the store intent without downloading anything.
+
+## Previous build 1.2.0 (version code 6)
 
 Adds a native home-screen daily checklist with progress and a final-hour countdown.
 See [widget behavior, security, and release checks](docs/ANDROID_WIDGET.md).
 Native widget functionality requires installing this updated Android binary.
+
+## Verify the Play upload signature
+
+In Android Studio, use **Build > Generate Signed App Bundle or APK > Android
+App Bundle**. Select the registered upload keystore and the `release` variant.
+Before uploading, compare the bundle's SHA-1 to **Upload key certificate** on
+Kinto's Play Console **App integrity** page:
+
+```powershell
+& 'C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe' -printcert -jarfile 'path\to\app-release.aab'
+```
+
+If the original upload key is unavailable, request an upload-key reset with the
+public certificate for a replacement key. Once Play Console shows the
+replacement fingerprint, use a bundle signed by that key.
+[Google Play upload-key reset instructions](https://support.google.com/googleplay/android-developer/answer/9842756?hl=en#reset).
 
 ## Previous release: 1.1.0 (version code 3)
 
@@ -86,3 +116,19 @@ The three Play Console recommendations addressed by this version are
 edge-to-edge compatibility, unrestricted orientation/resizing, and R8
 optimization. Play Console must analyze the new uploaded bundle before its
 recommendations can be confirmed as resolved.
+
+### Verify Circle invitation links
+
+The Android app accepts HTTPS invitations at
+`https://unmaskedculture.org/challenge/app/join.php?code=…`. Before promoting a
+release with this handler, publish `/.well-known/assetlinks.json` on
+`unmaskedculture.org` with `delegate_permission/common.handle_all_urls`, package
+`org.unmaskedculture.kinto`, and the SHA-256 fingerprint from Play Console's
+**App signing key certificate**. The upload key is different when Play App
+Signing is enabled. Keep the browser confirmation flow available for people
+who do not have the app installed.
+
+With the Play-signed build installed, verify the domain using
+`adb shell pm get-app-links org.unmaskedculture.kinto`. Then tap a valid invite
+while signed out and signed in. Confirm the Circle preview appears and
+membership changes only after confirming or after a required approval.

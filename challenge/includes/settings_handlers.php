@@ -37,6 +37,19 @@ function processSettingsRequest(int $userId, array $user): array {
         return handleSettingsPasswordUpdate($userId);
     }
 
+    if ($action === 'revoke_devices') {
+        $token = $_POST['csrf_token'] ?? null;
+        $expected = $_SESSION['revoke_devices_csrf'] ?? '';
+        if (!is_string($token) || $expected === '' || !hash_equals($expected, $token)) {
+            return ['This security form expired. Try again.', ''];
+        }
+        ensureDeviceAuthTable();
+        dbQuery('DELETE FROM user_device_logins WHERE user_id = ?', [$userId]);
+        forgetDeviceLogin();
+        unset($_SESSION['revoke_devices_csrf']);
+        settingsRedirectSuccess('/challenge/app/settings/account.php', 'Remembered devices cleared.');
+    }
+
     if ($action === 'delete_account') {
         return handleSettingsDeleteAccount($userId);
     }
@@ -84,8 +97,19 @@ function handleSettingsProfileUpdate(int $userId, array $user): array {
     $profileBannerTextColor = strtolower(trim((string) ($_POST['profile_banner_text_color'] ?? ($user['profile_banner_text_color'] ?? ''))));
     $profilePromptOptions = getProfilePromptOptions();
 
-    if (empty($firstName) || empty($lastName)) {
-        return ['Please enter your first and last name', ''];
+    if ($firstName === '' || mb_strlen($firstName) > 100 || mb_strlen($lastName) > 100) {
+        return ['Enter your first name and keep each name under 100 characters.', ''];
+    }
+    $goal = $_POST['primary_goal'] ?? $user['primary_goal'] ?? '';
+    if (!is_string($goal) || ($goal !== '' && !isset(primaryGoals()[$goal]))) {
+        return ['Choose a primary goal.', ''];
+    }
+    if (!is_string($timezone) || !in_array($timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
+        return ['Choose a valid timezone.', ''];
+    }
+    $profileTone = $_POST['profile_tone'] ?? ($user['profile_tone'] ?? null);
+    if ($profileTone !== null && !in_array($profileTone, ['grove', 'dusk', 'terracotta'], true)) {
+        return ['Choose a profile color.', ''];
     }
     if (!array_key_exists($promptKey, $profilePromptOptions)) {
         return ['Please choose a valid profile prompt', ''];
@@ -108,6 +132,9 @@ function handleSettingsProfileUpdate(int $userId, array $user): array {
         'profile_prompt_key' => $promptKey,
         'profile_prompt_answer' => $promptAnswer,
         'profile_visible' => $profileVisible,
+        'share_circle_progress' => isset($_POST['share_circle_progress']) ? 1 : 0,
+        'primary_goal' => $goal ?: null,
+        'profile_tone' => $profileTone,
         'profile_banner_x' => $profileBannerX,
         'profile_banner_y' => $profileBannerY,
         'profile_banner_zoom' => $profileBannerZoom,
@@ -207,12 +234,23 @@ function handleSettingsPasswordUpdate(int $userId): array {
 }
 
 function handleSettingsDeleteAccount(int $userId): array {
-    $confirmText = trim($_POST['delete_confirm'] ?? '');
+    $expected = $_SESSION['delete_account_csrf'] ?? '';
+    $posted = $_POST['csrf_token'] ?? null;
+    if ($expected === '' || !is_string($posted) || !hash_equals($expected, $posted)) {
+        return ['Your deletion form expired. Reopen it and try again.', ''];
+    }
+    $confirmText = is_string($_POST['delete_confirm'] ?? null) ? trim($_POST['delete_confirm']) : '';
 
     if ($confirmText !== 'DELETE ACCOUNT') {
         return ['Type DELETE ACCOUNT to confirm account deletion.', ''];
     }
 
+    $password = $_POST['current_password'] ?? null;
+    $account = dbFetchOne('SELECT password_hash FROM users WHERE id = ?', [$userId]);
+    if (!is_string($password) || !$account || !password_verify($password, $account['password_hash'])) {
+        return ['Enter your current password to delete your account.', ''];
+    }
+    unset($_SESSION['delete_account_csrf']);
     [$deleteSuccess, $deleteMessage] = deleteUserAccount($userId);
     if ($deleteSuccess) {
         logoutUser();

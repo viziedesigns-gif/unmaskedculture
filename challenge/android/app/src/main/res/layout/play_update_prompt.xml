@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/widget_background"
+    android:clipToOutline="true"
+    android:overScrollMode="ifContentScrolls">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingTop="28dp"
+        android:paddingBottom="12dp">
+        <ImageView
+            android:layout_width="68dp"
+            android:layout_height="68dp"
+            android:src="@mipmap/ic_launcher_round"
+            android:importantForAccessibility="no" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:fontFamily="serif"
+            android:textColor="#203C33"
+            android:textSize="26sp"
+            android:text="@string/update_title" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:lineSpacingExtra="3dp"
+            android:textColor="#52645A"
+            android:textSize="16sp"
+            android:text="@string/update_description" />
+        <Button
+            android:id="@+id/update_now"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="54dp"
+            android:layout_marginTop="24dp"
+            android:padding="12dp"
+            android:background="@drawable/update_button"
+            android:textAllCaps="false"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#FFFDF8"
+            android:textSize="16sp"
+            android:text="@string/update_now" />
+        <Button
+            android:id="@+id/update_later"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="50dp"
+            android:layout_marginTop="4dp"
+            android:background="?attr/selectableItemBackground"
+            android:textAllCaps="false"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#365343"
+            android:textSize="15sp"
+            android:text="@string/update_later" />
+    </LinearLayout>
+</ScrollView>

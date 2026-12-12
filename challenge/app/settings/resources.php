@@ -92,7 +92,7 @@ include __DIR__ . '/../../includes/header.php';
     </section>
 
     <section class="settings-card settings-detail-card">
-        <h3>Crisis Support</h3>
+        <h3 id="crisis-support">Crisis Support</h3>
         <div class="alert alert-warning">
             <p>This page offers general resources and is not a substitute for professional care.</p>
             <p>If you are in the United States and need immediate crisis support, call or text <a href="tel:988">988</a>. If you or someone else is in immediate danger, call 911 or your local emergency number now.</p>

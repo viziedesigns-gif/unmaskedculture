@@ -14,6 +14,7 @@ require_once __DIR__ . '/../../includes/avatar_render.php';
 
 requireOnboarding();
 $communityReady = ensureCommunityTables();
+$inviteExpiryReady = circleInviteExpiryReady();
 
 $user = getCurrentUser();
 $userId = getCurrentUserId();
@@ -83,8 +84,40 @@ if ($activeCircle) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
-    if (in_array($action, ['create_circle', 'join_circle'], true) && !validCommunityCsrf($_POST['csrf_token'] ?? null)) {
+    $postedCsrf = $_POST['csrf_token'] ?? null;
+    if (in_array($action, ['create_circle', 'join_circle', 'rotate_invite', 'invite_approval'], true)
+        && (!is_string($postedCsrf) || !validCommunityCsrf($postedCsrf))) {
         $errorLocal = 'Your session expired. Please try again.';
+    } elseif (in_array($action, ['create_circle', 'rotate_invite', 'invite_approval'], true) && !$inviteExpiryReady) {
+        $errorLocal = 'Invitations are temporarily unavailable.';
+    } elseif ($action === 'invite_approval') {
+        $circleId = (int) ($_POST['circle_id'] ?? 0);
+        if (!$communityReady || !dbFetchOne('SELECT id FROM inner_circles WHERE id = ? AND created_by = ?', [$circleId, $userId])) {
+            $errorLocal = 'Only the Circle owner can update invitation approval.';
+        } else {
+            dbQuery('UPDATE inner_circles SET invite_requires_approval = ? WHERE id = ? AND created_by = ?',
+                [isset($_POST['requires_approval']) ? 1 : 0, $circleId, $userId]);
+            setFlash('success', 'Invitation approval updated.');
+            redirect('/challenge/app/settings/circles.php?circle=' . $circleId);
+        }
+    } elseif ($action === 'rotate_invite') {
+        $circleId = (int) ($_POST['circle_id'] ?? 0);
+        $newCode = generateInviteCode();
+        try {
+            $updated = dbQuery(
+                "UPDATE inner_circles SET invite_code = ?, invite_expires_at = UTC_TIMESTAMP() + INTERVAL 7 DAY
+                 WHERE id = ? AND created_by = ?",
+                [$newCode, $circleId, $userId]
+            );
+            if ($updated->rowCount() !== 1) {
+                $errorLocal = 'Only the Circle owner can replace its invite link.';
+            } else {
+                setFlash('success', 'New invite link ready. The previous link is now inactive.');
+                redirect('/challenge/app/settings/circles.php?circle=' . $circleId);
+            }
+        } catch (PDOException $e) {
+            $errorLocal = 'Could not replace the invite link. Please try again.';
+        }
     } elseif ($action === 'create_circle') {
         $name = trim($_POST['name'] ?? '');
         $description = trim($_POST['description'] ?? '');
@@ -94,25 +127,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (strlen($name) > 100) {
             $errorLocal = 'Circle name must be 100 characters or less';
         } else {
-            $inviteCode = generateInviteCode();
-            while (dbFetchOne("SELECT id FROM inner_circles WHERE invite_code = ?", [$inviteCode])) {
-                $inviteCode = generateInviteCode();
-            }
-
             $pdo = getDbConnection();
             $pdo->beginTransaction();
             try {
-                dbQuery(
-                    "INSERT INTO inner_circles (name, description, created_by, invite_code, created_at)
-                     VALUES (?, ?, ?, ?, NOW())",
-                    [$name, $description, $userId, $inviteCode]
-                );
-                $newCircleId = dbLastId();
-                dbQuery(
-                    "INSERT INTO inner_circle_members (circle_id, user_id, role, joined_at)
-                     VALUES (?, ?, 'owner', NOW())",
-                    [$newCircleId, $userId]
-                );
+                [$newCircleId] = insertOwnedCircle($userId, $name, $description);
                 $pdo->commit();
                 setFlash('success', 'Circle created! Share your invite link with friends.');
                 redirect('/challenge/app/settings/circles.php?circle=' . (int) $newCircleId);
@@ -122,65 +140,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'join_circle') {
-        $inviteCode = strtoupper(trim($_POST['invite_code'] ?? ''));
+        $code = $_POST['invite_code'] ?? '';
+        $inviteCode = normalizeCircleInviteCode(is_string($code) ? $code : '');
         if ($inviteCode === '') {
-            $errorLocal = 'Please enter an invite code';
+            $errorLocal = 'Enter an invite code.';
+        } elseif (!rememberCircleInvite($inviteCode)) {
+            $errorLocal = 'This invitation is unavailable. Ask the Circle owner for a new link.';
         } else {
-            $targetCircle = dbFetchOne("SELECT * FROM inner_circles WHERE invite_code = ?", [$inviteCode]);
-            if (!$targetCircle) {
-                $errorLocal = 'Invalid invite code';
-            } else {
-                $existing = dbFetchOne(
-                    "SELECT id FROM inner_circle_members WHERE circle_id = ? AND user_id = ?",
-                    [$targetCircle['id'], $userId]
-                );
-                if ($existing) {
-                    $errorLocal = 'You are already a member of this circle';
-                } else {
-                    $pdo = getDbConnection();
-                    $pdo->beginTransaction();
-                    try {
-                        dbQuery(
-                            "INSERT INTO inner_circle_members (circle_id, user_id, invited_by, role, joined_at)
-                             VALUES (?, ?, ?, 'member', NOW())",
-                            [$targetCircle['id'], $userId, $targetCircle['created_by']]
-                        );
-                        $inviteRewardInsert = dbQuery(
-                            "INSERT IGNORE INTO invite_tracking
-                                (inviter_id, invitee_id, circle_id, invite_code_used, reward_granted, created_at)
-                             VALUES (?, ?, ?, ?, 1, NOW())",
-                            [$targetCircle['created_by'], $userId, $targetCircle['id'], $inviteCode]
-                        );
-                        if ($inviteRewardInsert->rowCount() > 0) {
-                            awardStreakRepair($targetCircle['created_by'], 1);
-                        }
-                        $pdo->commit();
-
-                        $joiningName = trim((string) (($user['first_name'] ?? '') ?: 'Someone'));
-                        try {
-                            postSystemMessage(
-                                $targetCircle['id'],
-                                $userId,
-                                $joiningName . ' has joined ' . $targetCircle['name'] . '!',
-                                'system_join'
-                            );
-                        } catch (Exception $e) {
-                            error_log('Welcome message failed: ' . $e->getMessage());
-                        }
-                        try {
-                            notifyCircleMembersOfJoin((int) $targetCircle['id'], $userId, $joiningName, $targetCircle['name']);
-                        } catch (Exception $e) {
-                            error_log('Circle join push failed: ' . $e->getMessage());
-                        }
-
-                        setFlash('success', 'You joined "' . $targetCircle['name'] . '"!');
-                        redirect('/challenge/app/settings/circles.php?circle=' . (int) $targetCircle['id']);
-                    } catch (Exception $e) {
-                        $pdo->rollBack();
-                        $errorLocal = 'Failed to join circle. Please try again.';
-                    }
-                }
-            }
+            redirect('/challenge/app/join.php?code=' . rawurlencode($inviteCode));
         }
     } elseif ($action === 'resolve_join_request') {
         if (!$communityReady) {
@@ -482,7 +449,10 @@ include __DIR__ . '/../../includes/header.php';
         <?php if ($activeCircle['role'] === 'owner'): ?>
         <div class="invite-section">
             <h4>Invite Friends</h4>
-            <p class="invite-hint">Share this link — they join automatically. You earn a streak repair when someone joins.</p>
+            <p class="invite-hint">Share this link so friends can preview your Circle and choose to join. New links expire after seven days.</p>
+            <?php if (!empty($activeCircle['invite_expires_at'])): ?>
+                <p class="form-hint">Expires <?= h(formatDate($activeCircle['invite_expires_at'], 'M j, Y')) ?></p>
+            <?php endif; ?>
             <div class="invite-link-box">
                 <input type="text" id="inviteLinkInput" readonly
                        value="https://unmaskedculture.org/challenge/app/join.php?code=<?= h($activeCircle['invite_code']) ?>">
@@ -490,6 +460,24 @@ include __DIR__ . '/../../includes/header.php';
                     <i data-lucide="copy"></i> Copy
                 </button>
             </div>
+            <?php if ($inviteExpiryReady): ?>
+                <form method="post">
+                    <input type="hidden" name="action" value="rotate_invite">
+                    <input type="hidden" name="csrf_token" value="<?= h($communityCsrf) ?>">
+                    <input type="hidden" name="circle_id" value="<?= (int) $activeCircle['id'] ?>">
+                    <button type="submit" class="btn btn-secondary btn-sm">Replace link</button>
+                    <small class="form-hint">Replacing a link turns off the previous one.</small>
+                </form>
+                <?php if ($communityReady): ?>
+                    <form method="post">
+                        <input type="hidden" name="action" value="invite_approval">
+                        <input type="hidden" name="csrf_token" value="<?= h($communityCsrf) ?>">
+                        <input type="hidden" name="circle_id" value="<?= (int) $activeCircle['id'] ?>">
+                        <label><input type="checkbox" name="requires_approval" value="1" <?= !empty($activeCircle['invite_requires_approval']) ? 'checked' : '' ?>> Approve new members before they join</label>
+                        <button class="btn btn-secondary btn-sm" type="submit">Save approval setting</button>
+                    </form>
+                <?php endif; ?>
+            <?php endif; ?>
         </div>
         <div class="circle-danger-zone">
             <h4>Delete circle</h4>

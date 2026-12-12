@@ -23,5 +23,5 @@ $userDate = computeUserDate($user['timezone'] ?? DEFAULT_TIMEZONE);
 jsonResponse([
     'success' => true,
     'circle' => $circle,
-    'members' => getRankedCircleMembers($circleId, $userDate),
+    'members' => getRankedCircleMembers($circleId, $userDate, (int) $userId),
 ]);

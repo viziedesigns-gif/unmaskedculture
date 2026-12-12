@@ -2,11 +2,10 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/feedback_options.php';
 
 const FEEDBACK_REDIRECT = '/challenge/app/settings/suggestion_support.php';
 const FEEDBACK_DEFAULT_FORM_ID = 'frwvr6zzxnl';
-const FEEDBACK_TYPE_LABEL = 'App Suggestion';
-const FEEDBACK_TYPE_OPTION_ID = '1';
 
 $feedbackConfigPath = __DIR__ . '/../config/newsletter.php';
 if (is_file($feedbackConfigPath)) {
@@ -77,7 +76,7 @@ function feedbackPostString(string $key, int $maxLength): string {
         return '';
     }
 
-    return substr($value, 0, $maxLength);
+    return mb_substr($value, 0, $maxLength, 'UTF-8');
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -101,18 +100,24 @@ if (!feedbackRequestIsSameSite()) {
     feedbackRedirect('error', 'We could not verify that feedback request. Please try again.');
 }
 
-$firstName = feedbackPostString('first_name', 100);
-$lastName = feedbackPostString('last_name', 100);
-$email = strtolower(feedbackPostString('email', 254));
+$topic = feedbackPostString('topic', 20);
 $feedback = feedbackPostString('feedback', 3000);
+$allowReply = ($_POST['allow_reply'] ?? null) === '1';
+$_SESSION['feedback_draft'] = ['topic' => $topic, 'message' => $feedback, 'reply' => $allowReply];
 
-if ($firstName === '' || $lastName === '' || $feedback === '') {
-    feedbackRedirect('error', 'Please complete every field before sending.');
+if (!isset(KINTO_FEEDBACK_TOPICS[$topic]) || $feedback === '') {
+    feedbackRedirect('error', 'Choose a topic and enter a message before sending.');
 }
 
-if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    feedbackRedirect('error', 'Please enter a valid email address.');
+// The published provider form requires a name and email even for feedback without replies.
+$email = 'no-reply@kinto.invalid';
+if ($allowReply) {
+    $email = (string) (getCurrentUser()['email'] ?? '');
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        feedbackRedirect('error', 'Your account email is unavailable. You can send your message with replies turned off.');
+    }
 }
+$topicOption = KINTO_FEEDBACK_TOPICS[$topic];
 
 $apiToken = feedbackApiToken();
 if ($apiToken === '') {
@@ -131,13 +136,13 @@ $payload = json_encode([
             'id' => 'fid3',
             'type' => 'text',
             'label' => 'First Name',
-            'value' => $firstName,
+            'value' => 'Kinto',
         ],
         [
             'id' => 'fid4',
             'type' => 'text',
             'label' => 'Last Name',
-            'value' => $lastName,
+            'value' => 'Member',
         ],
         [
             'id' => 'fid5',
@@ -149,11 +154,11 @@ $payload = json_encode([
             'id' => 'fid6',
             'type' => 'Choice',
             'label' => 'Feedback Type',
-            'value' => FEEDBACK_TYPE_LABEL,
+            'value' => $topicOption['provider_label'],
             'raw' => [
                 [
-                    'id' => FEEDBACK_TYPE_OPTION_ID,
-                    'value' => FEEDBACK_TYPE_LABEL,
+                    'id' => $topicOption['id'],
+                    'value' => $topicOption['provider_label'],
                     'url' => null,
                 ],
             ],
@@ -162,7 +167,7 @@ $payload = json_encode([
             'id' => 'fid7',
             'type' => 'mtext',
             'label' => 'Your Feedback',
-            'value' => $feedback,
+            'value' => '[' . $topicOption['label'] . ($allowReply ? '' : ' · no reply requested') . "]\n" . $feedback,
         ],
     ],
 ], JSON_UNESCAPED_SLASHES);
@@ -198,18 +203,16 @@ curl_setopt_array($curl, [
 
 $response = curl_exec($curl);
 $statusCode = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
-$curlError = curl_error($curl);
+$curlError = curl_errno($curl);
 curl_close($curl);
 
-if ($response === false || $curlError !== '' || $statusCode < 200 || $statusCode >= 300) {
-    $responseText = is_string($response) ? trim(substr($response, 0, 500)) : '';
+if ($response === false || $curlError !== 0 || $statusCode < 200 || $statusCode >= 300) {
     error_log(
         'Feedback Formcan submission failed. HTTP status: ' . $statusCode
-        . ($curlError !== '' ? ' cURL error: ' . $curlError : '')
-        . ($responseText !== '' ? ' response: ' . $responseText : '')
+        . ', transport error: ' . $curlError
     );
     feedbackRedirect('error', 'We could not send your feedback. Please try again.');
 }
 
-unset($_SESSION['feedback_csrf_token']);
+unset($_SESSION['feedback_csrf_token'], $_SESSION['feedback_draft']);
 feedbackRedirect('success', 'Thanks. Your feedback was sent to the Kinto team.');

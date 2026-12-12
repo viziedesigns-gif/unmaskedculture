@@ -1,7 +1,13 @@
 <?php
 /** Small, non-sensitive preference snapshot for on-device reminders. */
 $reminderUser = $currentUser ?? null;
+$pausedThrough = null;
+if ($reminderUser && !empty($reminderUser['onboarding_completed'])) {
+    require_once __DIR__ . '/streak_pause.php';
+    $pausedThrough = getActiveStreakPauseEnd((int) $reminderUser['id'], computeUserDate($reminderUser['timezone'] ?? DEFAULT_TIMEZONE));
+}
 $reminderContext = [
+    'pausedThrough' => $pausedThrough,
     'signedIn' => !empty($reminderUser),
     'userId' => (int) ($reminderUser['id'] ?? 0),
     'enabled' => (bool) ($reminderUser['daily_reminder_enabled'] ?? true),

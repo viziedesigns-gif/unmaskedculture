@@ -2,12 +2,22 @@
 $pageTitle = 'Account & Data';
 require __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../includes/settings_layout.php';
+$deleteCsrf = $_SESSION['delete_account_csrf'] ??= bin2hex(random_bytes(32));
+$deviceCsrf = $_SESSION['revoke_devices_csrf'] ??= bin2hex(random_bytes(32));
 include __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="profile-page settings-detail-page">
     <?php renderSettingsBackNav('Account & Data'); ?>
     <?php renderSettingsAlerts($error, $success); ?>
+    <section class="settings-card settings-detail-card">
+        <h3>Remembered devices</h3>
+        <p>Clear saved sign-ins on all devices. Open sessions stay active until they expire or sign out.</p>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="<?= h($deviceCsrf) ?>">
+            <button class="btn btn-secondary" name="action" value="revoke_devices">Clear remembered devices</button>
+        </form>
+    </section>
 
     <?php if (isCurrentUserAdmin()): ?>
     <div class="settings-card settings-detail-card admin-tools-card">
@@ -117,6 +127,7 @@ include __DIR__ . '/../../includes/header.php';
         </div>
         <form method="POST" id="deleteAccountForm">
             <input type="hidden" name="action" value="delete_account">
+            <input type="hidden" name="csrf_token" value="<?= h($deleteCsrf) ?>">
             <div class="modal-body">
                 <p><strong>This permanently removes your Kinto account and cannot be undone.</strong></p>
                 <ul class="restart-bullets">
@@ -124,6 +135,10 @@ include __DIR__ . '/../../includes/header.php';
                     <li>Your challenge streaks, checklist history, and water logs will be deleted.</li>
                     <li>Your circles, messages, profile, and notification subscriptions will be deleted.</li>
                 </ul>
+                <div class="form-group">
+                    <label for="deleteAccountPassword">Current password</label>
+                    <input type="password" id="deleteAccountPassword" name="current_password" autocomplete="current-password" required>
+                </div>
                 <div class="form-group">
                     <label for="deleteAccountConfirm">Type <strong>DELETE ACCOUNT</strong> to confirm:</label>
                     <input type="text" id="deleteAccountConfirm" name="delete_confirm" autocomplete="off"

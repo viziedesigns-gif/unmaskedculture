@@ -1,256 +1,233 @@
 <?php
-/**
- * Onboarding Step 1 - Profile basics
- */
-
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/layout.php';
 requireLogin();
-
+header('Cache-Control: no-store');
+header('Referrer-Policy: no-referrer');
 $user = getCurrentUser();
-if ($user['onboarding_completed']) {
-    redirect('/challenge/app/dashboard.php');
-}
+$userId = getCurrentUserId();
+if ($user['onboarding_completed']) redirect('/challenge/app/dashboard.php');
 
+$rawCode = $_GET['invite'] ?? $_GET['code'] ?? '';
+$warning = '';
+if (is_string($rawCode) && $rawCode !== '' && !rememberCircleInvite($rawCode)) {
+    unset($_SESSION['pending_invite_code'], $_SESSION['pending_circle_name']);
+    $warning = 'That invitation is no longer available. You can enter a new code below.';
+}
+// The goal is saved with the profile. Returning before the tour ends must
+// never re-submit the photo or create another Circle.
+if (!empty($user['primary_goal'])) redirect('/challenge/onboarding/tour.php');
+
+$csrf = $_SESSION['quick_onboarding_csrf'] ??= bin2hex(random_bytes(32));
+$zones = getTimezoneList();
+$goals = primaryGoals();
+$needsName = trim($user['first_name'] ?? '') === '';
+$firstStep = $needsName ? 3 : 4;
+$step = $firstStep;
 $error = '';
-$inviteWarning = '';
-$timezones = getTimezoneList();
-$profilePrompts = getProfilePromptOptions();
-$inviteCodeFromUrl = normalizeCircleInviteCode($_GET['invite'] ?? '');
-if ($inviteCodeFromUrl !== '' && !rememberCircleInvite($inviteCodeFromUrl)) {
-    $inviteWarning = 'This circle invite is invalid or has expired. You can still finish setup and ask the circle owner for a new link.';
-}
-
-$draft = is_array($_SESSION['onboarding_profile_draft'] ?? null) ? $_SESSION['onboarding_profile_draft'] : [];
-$formValues = array_merge([
-    'first_name' => (string) ($user['first_name'] ?? ''),
-    'last_name' => (string) ($user['last_name'] ?? ''),
-    'dob' => (string) ($user['dob'] ?? ''),
-    'timezone' => (string) ($user['timezone'] ?? DEFAULT_TIMEZONE),
-    'profile_bio' => (string) ($user['profile_bio'] ?? ''),
-    'profile_prompt_key' => (string) ($user['profile_prompt_key'] ?? 'motivation'),
-    'profile_prompt_answer' => (string) ($user['profile_prompt_answer'] ?? ''),
-    'profile_visible' => (int) ($user['profile_visible'] ?? 1),
-], $draft);
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
-        $error = 'That upload was too large for the server. Choose a profile photo under 5 MB and try again.';
+$yearNow = (int) date('Y');
+$photoFailed = false;
+$values = [
+    'first_name' => $user['first_name'] ?? '',
+    'year' => $yearNow - 25, 'month' => 1, 'day' => 1,
+    'timezone' => $user['timezone'] ?? DEFAULT_TIMEZONE,
+    'profile_tone' => $user['profile_tone'] ?? 'grove',
+    'primary_goal' => '',
+    'invite_code' => $_SESSION['pending_invite_code'] ?? '',
+    'circle_choice' => empty($_SESSION['pending_invite_code']) ? 'later' : 'invite',
+    'circle_name' => '',
+];
+$posted = $_SERVER['REQUEST_METHOD'] === 'POST';
+$async = ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
+if ($posted && (!is_string($_POST['csrf_token'] ?? null) || !hash_equals($csrf, $_POST['csrf_token']))) {
+    $error = empty($_POST) ? 'The upload was too large. Try a smaller photo.' : 'Your session expired. Please try again.';
+} elseif ($posted) {
+    foreach ($values as $key => $default) {
+        if (is_string($_POST[$key] ?? null)) $values[$key] = trim($_POST[$key]);
+    }
+    $year = (int) $values['year'];
+    $month = (int) $values['month'];
+    $day = (int) $values['day'];
+    $zone = $values['timezone'];
+    $choice = $values['circle_choice'];
+    $code = normalizeCircleInviteCode($values['invite_code']);
+    $name = $needsName ? $values['first_name'] : $user['first_name'];
+    if ($name === '' || mb_strlen($name) > 100) {
+        $error = 'Enter a name of up to 100 characters.';
+    } elseif (!is_string($_POST['day'] ?? null) || !is_string($_POST['month'] ?? null)
+        || !is_string($_POST['year'] ?? null) || !checkdate($month, $day, $year) || $year < $yearNow - 121 || $year > $yearNow) {
+        $step = 4;
+        $error = 'Choose a valid birthday.';
+    } elseif (!isset($zones[$zone]) && !in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
+        $step = 5;
+        $error = 'Choose a valid timezone.';
     } else {
-        $firstName = trim((string) ($_POST['first_name'] ?? ''));
-        $lastName = trim((string) ($_POST['last_name'] ?? ''));
-        $dob = trim((string) ($_POST['dob'] ?? ''));
-        $timezone = (string) ($_POST['timezone'] ?? DEFAULT_TIMEZONE);
-        $profileBio = trim((string) ($_POST['profile_bio'] ?? ''));
-        $promptKey = (string) ($_POST['profile_prompt_key'] ?? 'motivation');
-        $promptAnswer = trim((string) ($_POST['profile_prompt_answer'] ?? ''));
-        $profileVisible = isset($_POST['profile_visible']) ? 1 : 0;
-
-        $formValues = [
-            'first_name' => $firstName,
-            'last_name' => $lastName,
-            'dob' => $dob,
-            'timezone' => $timezone,
-            'profile_bio' => $profileBio,
-            'profile_prompt_key' => $promptKey,
-            'profile_prompt_answer' => $promptAnswer,
-            'profile_visible' => $profileVisible,
+        $dob = sprintf('%04d-%02d-%02d', $year, $month, $day);
+        $age = (new DateTimeImmutable($dob))->diff(new DateTimeImmutable(computeUserDate($zone)));
+        if ($age->invert || $age->y < 13 || $age->y > 120) {
+            $step = 4;
+            $error = $age->y > 120 ? 'Check your birth year.' : 'You must be at least 13 to use Kinto.';
+        } elseif (!in_array($values['profile_tone'], ['grove', 'dusk', 'terracotta'], true)) {
+            $step = 6;
+            $error = 'Choose a profile color.';
+        } elseif (!isset($goals[$values['primary_goal']])) {
+            $step = 7;
+            $error = 'Choose a goal to get started.';
+        } elseif (!in_array($choice, ['later', 'invite', 'create'], true)
+            || ($choice === 'invite' && !rememberCircleInvite($code))) {
+            $step = 8;
+            $error = 'Check your invite code. You can also join later.';
+        } elseif ($choice === 'create' && ($values['circle_name'] === '' || mb_strlen($values['circle_name']) > 100 || !circleInviteExpiryReady())) {
+            $step = 8;
+            $error = 'Check the Circle name or create one later in Settings.';
+        }
+    }
+    if (!$error) {
+        $profile = [
+            'first_name' => $name, 'dob' => $dob, 'age' => $age->y,
+            'timezone' => $zone, 'primary_goal' => $values['primary_goal'],
+            'profile_tone' => $values['profile_tone'], 'profile_visible' => 0,
+            'challenge_mode' => 'easy', 'streak_risk_enabled' => 0,
         ];
-        $_SESSION['onboarding_profile_draft'] = $formValues;
-
-        try {
-            new DateTimeZone($timezone);
-        } catch (Exception $e) {
-            $error = 'Please select a valid timezone.';
-        }
-
-        if ($error === '' && ($firstName === '' || $lastName === '')) {
-            $error = 'Please enter your first and last name.';
-        } elseif ($error === '' && $dob === '') {
-            $error = 'Please enter your date of birth.';
-        } elseif ($error === '' && !array_key_exists($promptKey, $profilePrompts)) {
-            $error = 'Please choose a valid profile prompt.';
-        } elseif ($error === '' && strlen($profileBio) > 500) {
-            $error = 'Bio must be 500 characters or less.';
-        } elseif ($error === '' && strlen($promptAnswer) > 500) {
-            $error = 'Prompt answer must be 500 characters or less.';
-        } elseif ($error === '') {
-            $dobDate = DateTime::createFromFormat('!Y-m-d', $dob);
-            $dobErrors = DateTime::getLastErrors();
-            if (!$dobDate || (is_array($dobErrors) && ($dobErrors['warning_count'] > 0 || $dobErrors['error_count'] > 0))) {
-                $error = 'Please enter a valid date of birth.';
-            } else {
-                $today = new DateTime('today');
-                $age = $today->diff($dobDate)->y;
-                if ($dobDate > $today || $age > 120) {
-                    $error = 'Please enter a valid date of birth.';
-                } elseif ($age < 13) {
-                    $error = 'You must be at least 13 years old to use this app.';
-                }
-            }
-        }
-
-        if ($error === '') {
-            $updateData = [
-                'first_name' => $firstName,
-                'last_name' => $lastName,
-                'dob' => $dob,
-                'age' => $age,
-                'timezone' => $timezone,
-                'profile_bio' => $profileBio,
-                'profile_prompt_key' => $promptKey,
-                'profile_prompt_answer' => $promptAnswer,
-                'profile_visible' => $profileVisible,
-            ];
-
-            if (isset($_FILES['profile_pic']) && $_FILES['profile_pic']['error'] !== UPLOAD_ERR_NO_FILE) {
-                [$uploadSuccess, $result] = handleProfilePicUpload($_FILES['profile_pic'], getCurrentUserId());
-                if ($uploadSuccess) {
-                    $updateData['profile_pic'] = $result;
-                } else {
-                    $error = $result . ' Your other answers have been kept.';
-                }
-            }
-
-            if ($error === '') {
-                if (updateUserProfile(getCurrentUserId(), $updateData)) {
-                    unset($_SESSION['onboarding_profile_draft']);
-                    redirect('/challenge/onboarding/step2.php');
-                }
-                $error = 'We could not save your profile. Your answers are still here—please try again.';
+        if (($_FILES['profile_pic']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            [$ok, $path] = handleProfilePicUpload($_FILES['profile_pic'], $userId);
+            if ($ok) $profile['profile_pic'] = $path;
+            else {
+                $step = 6;
+                $photoFailed = true;
+                $error = $path . ' Your other answers are saved on this screen.';
             }
         }
     }
+    if (!$error) {
+        $pdo = getDbConnection();
+        try {
+            // getCurrentUser prepared optional columns before starting the transaction.
+            $pdo->beginTransaction();
+            $locked = dbFetchOne('SELECT primary_goal, onboarding_completed FROM users WHERE id = ? FOR UPDATE', [$userId]);
+            if (!$locked || $locked['primary_goal'] || $locked['onboarding_completed'] || !updateUserProfile($userId, $profile)) {
+                throw new RuntimeException('Profile could not be saved.');
+            }
+            if ($choice === 'create') [$created] = insertOwnedCircle($userId, $values['circle_name']);
+            $pdo->commit();
+            if (isset($created)) $_SESSION['setup_circle_id'] = $created;
+            if ($choice !== 'invite') unset($_SESSION['pending_invite_code'], $_SESSION['pending_circle_name']);
+            unset($_SESSION['onboarding_profile_draft'], $_SESSION['quick_onboarding_csrf']);
+            if ($async) jsonResponse(['success' => true]);
+            redirect('/challenge/onboarding/tour.php');
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if (isset($profile['profile_pic'])) {
+                $upload = PROFILE_PIC_UPLOAD_PATH . basename($profile['profile_pic']);
+                if (is_file($upload)) unlink($upload);
+            }
+            error_log('Setup failed for user ' . $userId . ' (' . $e->getCode() . ')');
+            $step = 8;
+            $error = 'We couldn’t save setup. Please try again.';
+        }
+    }
+    if ($async && $error) jsonResponse(['error' => $error, 'step' => $step, 'photoFailed' => $photoFailed], 422);
+    if ($error && $step !== 6 && isset($_FILES['profile_pic']) && $_FILES['profile_pic']['error'] !== UPLOAD_ERR_NO_FILE) {
+        $error .= ' Please select your photo again.';
+        $step = min($step, 6);
+    }
 }
-
-$pageTitle = 'About You';
-$hideNav = true;
-$bodyClass = 'onboarding-page';
+if ($posted && $async && $error) jsonResponse(['error' => $error, 'reload' => true], 403);
+if (!isset($zones[$values['timezone']]) && in_array($values['timezone'], DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
+    $zones[$values['timezone']] = str_replace('_', ' ', $values['timezone']);
+}
+openSetup('Set up your profile', $firstStep);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <!-- Google Tag Manager -->
-    <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-NHSZ9V9D');</script>
-    <!-- End Google Tag Manager -->
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-BBEQYLCZDX"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-
-      gtag('config', 'G-BBEQYLCZDX');
-    </script>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= h($pageTitle) ?> | Kinto</title>
-    <?php include __DIR__ . '/../includes/favicon.php'; ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= h(assetUrl('/challenge/assets/css/style.css')) ?>">
-    <script src="<?= h(assetUrl('/challenge/assets/js/app.js')) ?>" defer></script>
-    <script src="<?= h(assetUrl('/challenge/assets/js/profile-photo.js')) ?>" defer></script>
-</head>
-<body class="<?= h($bodyClass) ?>">
-    <!-- Google Tag Manager (noscript) -->
-    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NHSZ9V9D"
-    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-    <!-- End Google Tag Manager (noscript) -->
-    <div class="onboarding-container">
-        <div class="onboarding-progress">
-            <div class="progress-bar"><div class="progress-fill" style="width: 20%"></div></div>
-            <span class="progress-text">Step 1 of 5</span>
-        </div>
-        <div class="onboarding-card">
-            <div class="onboarding-header">
-                <div class="step-icon onboarding-svg-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" role="img" focusable="false">
-                        <path d="M20 21a8 8 0 0 0-16 0"></path>
-                        <circle cx="12" cy="7" r="4"></circle>
-                    </svg>
-                </div>
-                <h1>Tell Us About You</h1>
-                <p>Set up your profile and timezone so daily check-ins reset at midnight your time.</p>
+<form method="post" id="profileOnboardingForm" enctype="multipart/form-data" data-step="<?= $step ?>" data-detect="<?= (int) !$posted ?>">
+    <input type="hidden" name="csrf_token" value="<?= h($csrf) ?>">
+    <?php if ($error): ?><p class="alert" role="alert"><?= h($error) ?></p><?php endif; ?>
+    <?php if ($needsName): ?>
+        <section>
+            <div class="emblem"><i data-lucide="leaf"></i></div>
+            <h1><label for="first_name">What should we call you?</label></h1>
+            <p>A first name or nickname is perfect.</p>
+            <input id="first_name" name="first_name" value="<?= h($values['first_name']) ?>" maxlength="100" autocomplete="given-name" required>
+        </section>
+    <?php endif; ?>
+    <section>
+        <h1>When’s your birthday?</h1>
+        <p>You need to be 13 or older. Your birthday stays off your profile.</p>
+        <output data-entered="<?= (int) ($posted && $step !== 4) ?>" id="birthday" for="year month day"></output>
+        <?php foreach (['year' => [$yearNow - 120, $yearNow], 'month' => [1,12], 'day' => [1,31]] as $part => [$min, $max]): ?>
+            <div class="date-row">
+                <label for="<?= $part ?>"><?= ucfirst($part) ?></label>
+                <button type="button" data-adjust="-1" aria-label="Previous <?= $part ?>"><i data-lucide="minus"></i></button>
+                <input id="<?= $part ?>" name="<?= $part ?>" type="range" min="<?= $min ?>" max="<?= $max ?>" value="<?= (int) $values[$part] ?>">
+                <button type="button" data-adjust="1" aria-label="Next <?= $part ?>"><i data-lucide="plus"></i></button>
             </div>
-            <?php if ($error): ?><div class="alert alert-error" role="alert"><?= h($error) ?></div><?php endif; ?>
-            <?php if ($inviteWarning): ?><div class="alert alert-warning" role="status"><?= h($inviteWarning) ?></div><?php endif; ?>
-            <?php if (!empty($_SESSION['pending_circle_name'])): ?><div class="alert alert-info">Your invite to <strong><?= h($_SESSION['pending_circle_name']) ?></strong> is saved. You will join after setup.</div><?php endif; ?>
-            <form method="POST" class="onboarding-form" enctype="multipart/form-data" id="profileOnboardingForm">
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="first_name">First Name</label>
-                        <input type="text" id="first_name" name="first_name" value="<?= h($formValues['first_name']) ?>" autocomplete="given-name" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="last_name">Last Name</label>
-                        <input type="text" id="last_name" name="last_name" value="<?= h($formValues['last_name']) ?>" autocomplete="family-name" required>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label for="dob">Date of Birth</label>
-                    <input type="date" id="dob" name="dob" value="<?= h($formValues['dob']) ?>" max="<?= date('Y-m-d', strtotime('-13 years')) ?>" autocomplete="bday" required>
-                </div>
-                <div class="form-group">
-                    <label for="timezone">Timezone</label>
-                    <select id="timezone" name="timezone" class="form-select" required>
-                        <?php foreach ($timezones as $tz => $label): ?>
-                            <option value="<?= h($tz) ?>" <?= $formValues['timezone'] === $tz ? 'selected' : '' ?>><?= h($label) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="profile_pic">Profile Picture (optional)</label>
-                    <input type="file" id="profile_pic" name="profile_pic" accept="image/jpeg,image/png,image/gif,image/webp" aria-describedby="profilePicHint" data-profile-photo>
-                    <small class="form-hint" id="profilePicHint" role="status">JPG, PNG, GIF, or WebP up to 5 MB.</small>
-                </div>
-                <details class="onboarding-details" <?= ($error !== '' || $formValues['profile_bio'] !== '' || $formValues['profile_prompt_answer'] !== '') ? 'open' : '' ?>>
-                    <summary>Optional bio & prompt for your circle</summary>
-                    <div class="form-group">
-                        <label for="profile_bio">Bio</label>
-                        <textarea id="profile_bio" name="profile_bio" rows="2" maxlength="500" class="form-textarea"><?= h($formValues['profile_bio']) ?></textarea>
-                    </div>
-                    <div class="form-group">
-                        <label for="profile_prompt_key">Profile Prompt</label>
-                        <select id="profile_prompt_key" name="profile_prompt_key" class="form-select">
-                            <?php foreach ($profilePrompts as $key => $question): ?>
-                                <option value="<?= h($key) ?>" <?= $formValues['profile_prompt_key'] === $key ? 'selected' : '' ?>><?= h($question) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="profile_prompt_answer">Your Answer</label>
-                        <textarea id="profile_prompt_answer" name="profile_prompt_answer" rows="2" maxlength="500" class="form-textarea"><?= h($formValues['profile_prompt_answer']) ?></textarea>
-                    </div>
-                    <label class="checkbox-large profile-visible-choice">
-                        <input type="checkbox" name="profile_visible" value="1" <?= $formValues['profile_visible'] ? 'checked' : '' ?>>
-                        <span class="checkbox-label">Show my bio and prompt on my profile</span>
-                    </label>
-                </details>
-                <div class="onboarding-actions">
-                    <button type="submit" class="btn btn-primary btn-block" id="profileContinueButton">Save &amp; Continue <span class="btn-arrow">&rarr;</span></button>
-                </div>
-            </form>
+        <?php endforeach; ?>
+        <small class="date-hint" role="status">Slide to set the date, or tap − and + to adjust.</small>
+    </section>
+    <section>
+        <div class="emblem"><i data-lucide="globe-2"></i></div>
+        <h1><label for="timezone">Is this your timezone?</label></h1>
+        <p>We’ll use your local time for Daily and reminders.</p>
+        <select id="timezone" name="timezone">
+            <?php foreach ($zones as $zone => $label): ?>
+                <option value="<?= h($zone) ?>" <?= $values['timezone'] === $zone ? 'selected' : '' ?>><?= h($label) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <small id="clock"></small>
+    </section>
+    <section>
+        <h1>Make it yours</h1>
+        <p>Add a photo or use your initial. Circle members can see this picture.</p>
+        <div class="portrait" data-tone="<?= h($values['profile_tone']) ?>">
+            <span id="previewInitial"><?= h(mb_strtoupper(mb_substr($values['first_name'],0,1))) ?></span>
+            <img id="previewPhoto" alt="Your photo preview" hidden>
         </div>
-    </div>
-    <script>
-        (() => {
-            const form = document.getElementById('profileOnboardingForm');
-            const button = document.getElementById('profileContinueButton');
-            if (form) form.addEventListener('submit', event => {
-                if (event.defaultPrevented) return;
-                button.disabled = true;
-                button.textContent = 'Saving…';
-            });
-            window.addEventListener('pageshow', () => {
-                button.disabled = false;
-                button.innerHTML = 'Save &amp; Continue <span class="btn-arrow">&rarr;</span>';
-            });
-        })();
-    </script>
+        <div class="tones" role="group" aria-label="Profile color">
+            <?php foreach (['grove', 'dusk', 'terracotta'] as $tone): ?>
+                <label data-tone="<?= $tone ?>"><input type="radio" name="profile_tone" value="<?= $tone ?>" aria-label="<?= ucfirst($tone) ?>" <?= $tone === $values['profile_tone'] ? 'checked' : '' ?>><span></span></label>
+            <?php endforeach; ?>
+        </div>
+        <label class="pick"><i data-lucide="camera"></i><span>Choose a photo</span>
+            <input type="file" id="profile_pic" name="profile_pic" accept="image/jpeg,image/png,image/gif,image/webp" aria-describedby="profilePicHint" data-profile-photo>
+        </label>
+        <small id="profilePicHint" role="status">Optional · JPG, PNG, GIF or WebP up to 5 MB</small>
+        <button type="button" class="quiet" id="removeProfilePhoto" hidden>Remove photo</button>
+    </section>
+    <section>
+        <div class="emblem"><i data-lucide="compass"></i></div>
+        <h1><label for="primary_goal">What brings you here?</label></h1>
+        <p>Choose one focus for Daily. You can change it anytime in Settings.</p>
+        <select id="primary_goal" name="primary_goal" required>
+            <option value="">Choose a goal</option>
+            <?php foreach ($goals as $key => $goal): ?>
+                <option value="<?= $key ?>" <?= $values['primary_goal'] === $key ? 'selected' : '' ?>><?= h($goal) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </section>
+    <section>
+        <div class="emblem"><i data-lucide="users"></i></div>
+        <h1>Who’s with you?</h1>
+        <p>A Circle is a members-only group for encouragement. Your journal stays yours.</p>
+        <?php if ($warning): ?><p class="alert"><?= h($warning) ?></p><?php endif; ?>
+        <div class="choices">
+            <?php foreach (['later' => 'Start on my own', 'invite' => 'I have an invite code', 'create' => 'Create a Circle'] as $key => $label): ?>
+                <label><input type="radio" name="circle_choice" value="<?= $key ?>" <?= $values['circle_choice'] === $key ? 'checked' : '' ?>><?= $label ?></label>
+                <?php if ($key === 'invite'): ?>
+                    <div data-choice="invite">
+                        <input name="invite_code" aria-label="Invite code" value="<?= h($values['invite_code']) ?>" maxlength="24" placeholder="Invite code" autocapitalize="characters" spellcheck="false">
+                        <small>You’ll review <?= h($_SESSION['pending_circle_name'] ?? 'the invitation') ?> on Daily before joining.</small>
+                    </div>
+                <?php elseif ($key === 'create'): ?>
+                    <div data-choice="create">
+                        <input name="circle_name" aria-label="Circle name" value="<?= h($values['circle_name']) ?>" maxlength="100" placeholder="Circle name">
+                        <small>We’ll make a link you can share. It expires in 7 days.</small>
+                    </div>
+                <?php endif; ?>
+            <?php endforeach; ?>
+        </div>
+    </section>
+    <?php setupActions('Save and continue'); ?>
+    <p class="foot">Your profile starts private. <a href="/privacy">Privacy policy</a></p>
+</form>
+</main>
 </body>
 </html>

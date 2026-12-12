@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/safety_service.php';
 require_once __DIR__ . '/../includes/feed_service.php';
 require_once __DIR__ . '/../includes/shop_service.php';
 
@@ -50,6 +51,8 @@ ensureFeedReactionTable();
 require_once __DIR__ . '/../includes/avatar_service.php';
 $frameSelect = shopFrameSelectSql('u');
 $avatarSelect = avatarSelectSql('u');
+$sharing = hasPublicProfileColumn('share_circle_progress') ? 'u.share_circle_progress' : '0';
+$visibleMessages = circleVisibilitySql((int) $userId);
 $reactionSelect = ",
     (SELECT COUNT(*) FROM circle_message_reactions cmr WHERE cmr.message_id = cm.id AND cmr.reaction = 'heart') AS heart_count,
     EXISTS(SELECT 1 FROM circle_message_reactions cmr2 WHERE cmr2.message_id = cm.id AND cmr2.user_id = " . (int) $userId . " AND cmr2.reaction = 'heart') AS hearted_by_me";
@@ -59,7 +62,7 @@ if ($lastId > 0) {
         "SELECT cm.*, u.first_name, u.last_name, u.profile_pic, u.chat_bubble_color $frameSelect $avatarSelect $reactionSelect
          FROM circle_messages cm
          JOIN users u ON cm.user_id = u.id
-         WHERE cm.circle_id = ? AND cm.id > ?
+         WHERE cm.circle_id = ? AND $visibleMessages AND (cm.message_type <> 'system_milestone' OR cm.user_id = " . (int) $userId . " OR $sharing = 1) AND cm.id > ?
          ORDER BY cm.created_at_utc ASC
          LIMIT 50",
         [$circleId, $lastId]
@@ -70,7 +73,7 @@ if ($lastId > 0) {
         "SELECT cm.*, u.first_name, u.last_name, u.profile_pic, u.chat_bubble_color $frameSelect $avatarSelect $reactionSelect
          FROM circle_messages cm
          JOIN users u ON cm.user_id = u.id
-         WHERE cm.circle_id = ?
+         WHERE cm.circle_id = ? AND $visibleMessages AND (cm.message_type <> 'system_milestone' OR cm.user_id = " . (int) $userId . " OR $sharing = 1)
          ORDER BY cm.created_at_utc DESC
          LIMIT 50",
         [$circleId]

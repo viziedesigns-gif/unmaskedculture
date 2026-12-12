@@ -21,7 +21,7 @@ include __DIR__ . '/../../includes/header.php';
     <div class="settings-card settings-detail-card">
         <form method="POST" class="settings-detail-form">
             <input type="hidden" name="action" value="update_reminders">
-            <h3>Reminder Schedule</h3>
+            <h3 id="reminderSchedule">Reminder schedule</h3>
             <p class="form-hint">Android reminders follow this device’s clock. Browser reminders use your profile timezone (<?= h($user['timezone'] ?? DEFAULT_TIMEZONE) ?>).</p>
             <label class="checkbox-large profile-visible-choice">
                 <input type="checkbox" name="daily_reminder_enabled" value="1" <?= (($user['daily_reminder_enabled'] ?? 1) ? 'checked' : '') ?>>

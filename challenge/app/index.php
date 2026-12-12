@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]));
     }
 
-    [$success, $result] = loginUser($email, $password);
+    [$success, $result] = loginUser($email, $password, isset($_POST['remember_device']));
     if (!$success) {
         redirect(kintoAppLoginUrl([
             'login' => 'invalid',

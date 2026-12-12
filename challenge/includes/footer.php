@@ -13,7 +13,8 @@
     $jarUnreadCount = isLoggedIn() ? getUnreadJarCount((int) getCurrentUserId()) : 0;
     $showJarIntro = !empty($showBottomNav)
         && isLoggedIn()
-        && consumeJarFeatureIntro((int) getCurrentUserId(), $currentUser['created_at'] ?? null);
+        && consumeJarFeatureIntro((int) getCurrentUserId(), $currentUser['created_at'] ?? null)
+        && !in_array($currentScript, ['jar.php', 'jar_history.php'], true);
     ?>
     <?php if ($showBottomNav ?? false): ?>
     <div class="podcast-mini-player" id="podcastMiniPlayer" hidden>
@@ -87,7 +88,11 @@
             </a>
             <a href="/challenge/app/jar.php" class="bottom-nav-item <?= in_array($currentScript, ['jar.php', 'jar_history.php'], true) ? 'active' : '' ?>">
                 <span class="bottom-nav-jar-wrap">
-                    <i data-lucide="archive"></i>
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="6" y="2.5" width="12" height="3.5" rx="1.5"/>
+                        <path d="M7 6v2c0 1-3 1.5-3 5l.6 5.5a3.4 3.4 0 0 0 3.4 3h8a3.4 3.4 0 0 0 3.4-3L20 13c0-3.5-3-4-3-5V6"/>
+                        <path d="M12 17.6 8.9 14.5C7 12.4 10 10 12 12.3 14 10 17 12.4 15.1 14.5Z"/>
+                    </svg>
                     <?php if ($jarUnreadCount > 0): ?><span class="bottom-nav-badge" aria-label="<?= $jarUnreadCount ?> new Jar entries"><?= min(99, $jarUnreadCount) ?></span><?php endif; ?>
                 </span>
                 <span>Jar</span>
@@ -102,7 +107,7 @@
             
             <a href="<?= h($feedNavHref) ?>" class="bottom-nav-item <?= in_array($currentScript, ['feed.php', 'circles.php', 'chat.php', 'member_profile.php'], true) ? 'active' : '' ?>">
                 <i data-lucide="heart"></i>
-                <span>Feed</span>
+                <span>Circles</span>
             </a>
             
             <a href="/challenge/app/profile.php" class="bottom-nav-item <?= $settingsActive ? 'active' : '' ?>">
@@ -118,11 +123,11 @@
         <div class="modal-content">
             <div class="modal-body jar-intro-content">
                 <div class="jar-intro-art" aria-hidden="true">
-                    <div class="jar-intro-note jar-intro-note--one"></div><div class="jar-intro-note jar-intro-note--two"></div><div class="jar-intro-note jar-intro-note--three"></div>
+                    <?php include __DIR__ . '/jar_art.php'; ?>
                 </div>
                 <p class="jar-eyebrow">New in Kinto</p>
                 <h2 id="jarIntroTitle">Meet your Jar</h2>
-                <p class="jar-intro-lead">A beautiful place to keep encouragement, memories, gratitude, and happy moments for the days you need them.</p>
+                <p class="jar-intro-lead">Keep small wins, kind words, and memories for the days you need them.</p>
                 <div class="jar-intro-steps">
                     <div><i data-lucide="archive"></i><span><strong>Add what matters</strong><small>Place a note in your Jar whenever something is worth keeping.</small></span></div>
                     <div><i data-lucide="sparkles"></i><span><strong>Pull one at random</strong><small>Every note gets a turn before the Jar repeats one.</small></span></div>

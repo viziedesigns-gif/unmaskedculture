@@ -4,6 +4,8 @@
  */
 
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/safety_service.php';
+require_once __DIR__ . '/../includes/community_service.php';
 require_once __DIR__ . '/../includes/streak_service.php';
 require_once __DIR__ . '/../includes/community_service.php';
 require_once __DIR__ . '/../includes/shop_service.php';
@@ -23,6 +25,8 @@ $memberProfileColumns = implode(', ', [
     hasPublicProfileColumn('profile_prompt_key') ? 'profile_prompt_key' : 'NULL AS profile_prompt_key',
     hasPublicProfileColumn('profile_prompt_answer') ? 'profile_prompt_answer' : 'NULL AS profile_prompt_answer',
     hasPublicProfileColumn('profile_visible') ? 'profile_visible' : '0 AS profile_visible',
+    hasPublicProfileColumn('share_circle_progress') ? 'share_circle_progress' : '0 AS share_circle_progress',
+    hasPublicProfileColumn('profile_tone') ? 'profile_tone' : 'NULL AS profile_tone',
     hasPublicProfileColumn('profile_banner_x') ? 'profile_banner_x' : '50 AS profile_banner_x',
     hasPublicProfileColumn('profile_banner_y') ? 'profile_banner_y' : '50 AS profile_banner_y',
     hasPublicProfileColumn('profile_banner_zoom') ? 'profile_banner_zoom' : '1.00 AS profile_banner_zoom',
@@ -97,7 +101,8 @@ if ($memberId === $viewerId) {
         [$viewerId]
     );
 }
-$canContributeToJar = $viewerId > 0 && $memberId !== $viewerId && $sharedCircle !== null;
+$hasBlockedContact = hasBlockedContact($viewerId, $memberId);
+$canContributeToJar = $viewerId > 0 && $memberId !== $viewerId && $sharedCircle !== null && !$hasBlockedContact;
 $jarCsrf = $canContributeToJar ? jarCsrfToken() : '';
 $jarTypes = $canContributeToJar ? jarEntryTypes() : [];
 
@@ -172,6 +177,8 @@ include __DIR__ . '/../includes/header.php';
             . '--profile-zoom:' . (float) ($member['profile_banner_zoom'] ?? 1) . ';';
         $usesAvatarFace = userUsesAvatarFace($member);
         $heroClasses = 'member-profile-hero';
+        $tone = $member['profile_tone'] ?? '';
+        if (in_array($tone, ['grove', 'dusk', 'terracotta'], true)) $heroClasses .= ' profile-tone-' . $tone;
         if ($usesAvatarFace) {
             $heroClasses .= ' has-avatar-face';
         } elseif ($member['profile_pic']) {
@@ -223,10 +230,15 @@ include __DIR__ . '/../includes/header.php';
                     <a href="/challenge/app/settings/shop.php" class="btn btn-secondary btn-sm">
                         <i data-lucide="palette"></i><span>Customize</span>
                     </a>
-                <?php elseif ($sharedCircle): ?>
+                <?php elseif ($sharedCircle && !$hasBlockedContact): ?>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="showModal('profileJarModal')">
                         <i data-lucide="archive"></i><span>Add to Jar</span>
                     </button>
+                    <form method="post" action="/challenge/api/safety.php">
+                        <input type="hidden" name="csrf_token" value="<?= h(communityCsrfToken()) ?>">
+                        <input type="hidden" name="target" value="<?= $memberId ?>">
+                        <button class="btn btn-secondary btn-sm" type="submit" name="action" value="block">Block member</button>
+                    </form>
                     <a href="/challenge/app/feed.php?circle=<?= (int) $sharedCircle['id'] ?>" class="btn btn-primary btn-sm">
                         <i data-lucide="message-circle"></i><span>Message</span>
                     </a>
@@ -244,6 +256,7 @@ include __DIR__ . '/../includes/header.php';
             </div>
         </section>
 
+        <?php if ($memberId === $viewerId || ($sharedCircle && !$hasBlockedContact && !empty($member['share_circle_progress']))): ?>
         <div class="<?= h($statsClasses) ?>"<?= $statsStyle !== '' ? ' style="' . h($statsStyle) . '"' : '' ?> aria-label="Challenge progress">
             <div class="member-profile-progress-heading">
                 <div>
@@ -276,6 +289,7 @@ include __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </div>
 
+        <?php endif; ?>
         <div class="member-profile-details">
         <?php if (!empty($member['profile_bio'])): ?>
             <section class="member-profile-section">

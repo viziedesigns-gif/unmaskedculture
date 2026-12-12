@@ -37,7 +37,7 @@ include __DIR__ . '/../../includes/header.php';
             <?php if ($user['bmi'] ?? null): ?>
                 <p class="form-hint">Current BMI: <strong><?= h($user['bmi']) ?></strong><?= ($user['daily_water_oz'] ?? null) ? ' · Daily water goal: ' . (int) $user['daily_water_oz'] . ' oz' : '' ?></p>
             <?php endif; ?>
-            <p class="form-hint"><a href="/challenge/app/insight_weight.php">Update weight from Weight &amp; BMI Insights</a></p>
+            <p class="form-hint"><a href="/challenge/app/insight_weight.php">Open optional weight &amp; BMI tracking</a></p>
 
             <div class="form-group">
                 <label>Water Bottle Size</label>

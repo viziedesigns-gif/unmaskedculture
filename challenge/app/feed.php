@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/community_service.php';
 require_once __DIR__ . '/../includes/streak_service.php';
 require_once __DIR__ . '/../includes/feed_service.php';
 require_once __DIR__ . '/../includes/shop_service.php';
@@ -53,7 +54,7 @@ $userDate = computeUserDate($user['timezone'] ?? DEFAULT_TIMEZONE);
 if ($circle) {
     $circleId = (int) $circle['id'];
     $_SESSION['active_circle_id'] = $circleId;
-    $members = getRankedCircleMembers($circleId, $userDate);
+    $members = getRankedCircleMembers($circleId, $userDate, (int) $userId);
 } else {
     unset($_SESSION['active_circle_id']);
 }
@@ -82,7 +83,19 @@ include __DIR__ . '/../includes/header.php';
                     <i data-lucide="settings"></i>
                 </a>
             </div>
-            <a href="/challenge/app/streaks.php?circle=<?= $circleId ?>" class="streaks-entry"><i data-lucide="flame" aria-hidden="true"></i> Streak leaderboard</a>
+            <div class="feed-standing-tools">
+                <a href="/challenge/app/streaks.php?circle=<?= $circleId ?>" class="streaks-entry"><i data-lucide="flame" aria-hidden="true"></i> Streak leaderboard</a>
+                <details class="circle-safety-menu">
+                    <summary>Circle safety</summary>
+                    <form method="post" action="/challenge/api/safety.php">
+                        <input type="hidden" name="csrf_token" value="<?= h(communityCsrfToken()) ?>">
+                        <input type="hidden" name="target" value="<?= $circleId ?>">
+                        <button class="btn btn-secondary btn-sm" name="action" value="mute">Mute notifications</button>
+                        <button class="btn btn-secondary btn-sm" name="action" value="mentions_only">Mentions only</button>
+                    </form>
+                    <a href="/challenge/app/settings/safety.php">Safety &amp; Privacy</a>
+                </details>
+            </div>
             <div class="feed-progress-banner__members" id="feedMemberList" role="list">
                 <?php foreach ($members as $member): ?>
                     <?php
@@ -93,9 +106,11 @@ include __DIR__ . '/../includes/header.php';
                     <a class="feed-member-chip tone-<?= h($tone) ?><?= $rank ? ' daily-rank-' . $rank : '' ?>"
                        role="listitem"
                        href="/challenge/app/member_profile.php?id=<?= $mid ?>"
-                       title="<?= h($member['first_name']) ?>: <?= (int) $member['done'] ?>/<?= (int) $member['required'] ?>">
-                        <span class="feed-member-chip__avatar<?= !empty($member['frame_css']) ? ' shop-avatar-frame ' . h($member['frame_css']) : '' ?>">
-                            <?= renderUserPublicFace($member, 'sm') ?>
+                       title="<?= h($member['first_name']) ?><?= $member['shares_progress'] ? ': ' . (int) $member['done'] . '/' . (int) $member['required'] : '' ?>">
+                        <span class="standing-face">
+                            <span class="feed-member-chip__avatar<?= !empty($member['frame_css']) ? ' shop-avatar-frame ' . h($member['frame_css']) : '' ?>">
+                                <?= renderUserPublicFace($member, 'sm') ?>
+                            </span>
                             <?php if ($rank): ?>
                                 <span class="feed-member-chip__crown rank-<?= $rank ?>" aria-label="Rank <?= $rank ?>">
                                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -104,8 +119,16 @@ include __DIR__ . '/../includes/header.php';
                                     </svg>
                                 </span>
                             <?php endif; ?>
+                            <?php if ($member['current_streak'] !== null): ?>
+                                <span class="standing-streak" aria-label="<?= (int) $member['current_streak'] ?> day streak<?= $member['shares_progress'] ? '' : ', only you can see this' ?>">
+                                    <i data-lucide="flame" aria-hidden="true"></i><?= (int) $member['current_streak'] ?>
+                                    <?php if (!$member['shares_progress']): ?><i data-lucide="lock" aria-hidden="true"></i><?php endif; ?>
+                                </span>
+                            <?php endif; ?>
                         </span>
-                        <span class="feed-member-chip__score"><?= (int) $member['done'] ?>/<?= (int) $member['required'] ?></span>
+                        <?php if ($member['shares_progress']): ?>
+                            <span class="feed-member-chip__score"><?= (int) $member['done'] ?>/<?= (int) $member['required'] ?></span>
+                        <?php endif; ?>
                         <span class="feed-member-chip__name"><?= h($member['first_name']) ?></span>
                     </a>
                 <?php endforeach; ?>
@@ -128,7 +151,7 @@ include __DIR__ . '/../includes/header.php';
                     </span>
                     <textarea
                         id="messageInput"
-                        placeholder="Share something real..."
+                        placeholder="Message Circle…"
                         rows="1"
                         maxlength="2000"
                         onkeydown="handleKeyDown(event)"
@@ -146,11 +169,16 @@ include __DIR__ . '/../includes/header.php';
 <?php if ($circle): ?>
 <script src="<?= h(assetUrl('/challenge/assets/js/kinto-avatar.js')) ?>"></script>
 <script>
+// Rebuild the standings when the browser restores an old page snapshot.
+window.addEventListener('pageshow', event => {
+    if (event.persisted && !document.querySelector('#messageForm textarea')?.value) location.reload();
+});
 const USER_ID = <?= $userId ?>;
 const USER_FIRST_NAME = <?= json_encode($user['first_name']) ?>;
 const USER_LAST_NAME = <?= json_encode($user['last_name']) ?>;
 const USER_PROFILE_PIC = <?= json_encode($user['profile_pic']) ?>;
 const USER_PROFILE_PIC_URL = <?= json_encode(profilePicUrl($user['profile_pic'] ?? null)) ?>;
+const SAFETY_TOKEN = <?= json_encode(communityCsrfToken()) ?>;
 const USER_FRAME_CSS = <?= json_encode(resolveFrameCssFromId($user['equipped_frame'] ?? null)) ?>;
 const USER_USE_AVATAR = <?= userUsesAvatarFace($user) ? 'true' : 'false' ?>;
 const USER_AVATAR_HTML = <?= json_encode(userUsesAvatarFace($user) ? renderKintoAvatar(resolveEquippedAvatar($user), ['size' => 'sm', 'animate' => false]) : '') ?>;
@@ -158,7 +186,7 @@ let ACTIVE_CIRCLE_ID = <?= $circleId ?>;
 let CIRCLE_MEMBERS = <?= json_encode(array_map(static fn($m) => [
     'id' => (int) $m['id'],
     'name' => trim((string) $m['first_name'] . ' ' . (string) $m['last_name'])
-], $members), JSON_UNESCAPED_SLASHES) ?>;
+], $members), JSON_HEX_TAG) ?>;
 let USER_BUBBLE_COLOR = <?= json_encode($userBubbleColor) ?>;
 const SELECTED_MENTIONS = new Map();
 
@@ -287,6 +315,13 @@ function createMessageHTML(msg, isOptimistic = false) {
     const bubbleStyle = isOwn ? `style="--bubble:${bubbleColor};--bubble-text:${textColor}"` : '';
     const optimisticClass = isOptimistic ? ' optimistic' : '';
 
+    const report = !isOwn && !isOptimistic && Number(msg.id) > 0
+        ? `<form class="message-report" method="post" action="/challenge/api/safety.php" onsubmit="return confirm('Send this message to the Kinto team for review?')">
+              <input type="hidden" name="csrf_token" value="${escapeHtml(SAFETY_TOKEN)}">
+              <input type="hidden" name="target" value="${Number(msg.id)}">
+              <input type="hidden" name="circle" value="${ACTIVE_CIRCLE_ID}">
+              <button name="action" value="report_message" type="submit">Report</button>
+           </form>` : '';
     return `
         <div class="message ${isOwn ? 'own' : ''}${optimisticClass}" data-message-id="${msg.id}">
             <a class="message-avatar${avatarFrameClass}" href="${profileUrl}" aria-label="View ${escapeHtml(msg.first_name || 'member')}'s profile">${avatar}</a>
@@ -296,6 +331,7 @@ function createMessageHTML(msg, isOptimistic = false) {
                     <span class="message-author">${escapeHtml(msg.first_name + ' ' + msg.last_name)}</span>
                 </div>
                 <div class="message-text" ${bubbleStyle} ${isOptimistic ? '' : `onclick="handleMessageTap(event, ${Number(msg.id)})"`}>${formatMessageText(msg.message)}</div>
+                ${report}
                 ${Number(msg.heart_count) > 0 ? `<span class="message-reaction ${Number(msg.hearted_by_me) ? 'is-mine' : ''}" aria-label="${Number(msg.heart_count)} hearts"><i data-lucide="heart" class="message-reaction__icon" aria-hidden="true"></i><span class="message-reaction__count">${Number(msg.heart_count)}</span></span>` : ''}
             </div>
         </div>`;
@@ -525,13 +561,17 @@ async function sendMessage(e) {
         } else {
             const optimistic = document.querySelector('.message.optimistic');
             if (optimistic) optimistic.remove();
-            showFlash('error', data.error || 'Failed to send');
+            input.value = message;
+            showFlash('error', data.error || 'Could not send. Your message is ready to retry.');
         }
     } catch (error) {
         console.error(error);
         const optimistic = document.querySelector('.message.optimistic');
         if (optimistic) optimistic.remove();
-        showFlash('error', 'Failed to send message');
+        if (sendCircleId === ACTIVE_CIRCLE_ID) {
+            input.value = message;
+            showFlash('error', 'Could not send. Your message is ready to retry.');
+        }
     } finally {
         input.disabled = false;
         btn.disabled = false;

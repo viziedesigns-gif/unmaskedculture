@@ -4,6 +4,7 @@
  */
 
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/safety_service.php';
 
 function ensureJarTable(): bool {
     static $ready = null;
@@ -111,7 +112,7 @@ function findSharedJarCircle(int $viewerId, int $ownerId): ?int {
 
 function canAddToJar(int $authorId, int $ownerId): bool {
     return $authorId > 0 && $ownerId > 0
-        && ($authorId === $ownerId || findSharedJarCircle($authorId, $ownerId) !== null);
+        && ($authorId === $ownerId || (!hasBlockedContact($authorId, $ownerId) && findSharedJarCircle($authorId, $ownerId) !== null));
 }
 
 /** @return array<string,mixed> */

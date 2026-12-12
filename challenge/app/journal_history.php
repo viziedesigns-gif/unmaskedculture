@@ -34,6 +34,11 @@ if (!$monthDate || $monthDate->format('Y-m') !== $selectedMonth) {
 }
 $monthStart = $monthDate ? $monthDate->format('Y-m-d') : null;
 $monthEnd = $monthDate ? $monthDate->modify('+1 month')->format('Y-m-d') : null;
+// Keep personal search text out of URLs, browser navigation history, and access logs.
+$rawSearch = $_POST['journal_search'] ?? '';
+$search = is_string($rawSearch) ? trim(substr($rawSearch, 0, 160)) : '';
+$searchPattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+$searching = $search !== '';
 $monthCount = 0;
 foreach ($months as $month) {
     if ($month['month'] === $selectedMonth) $monthCount = (int) $month['count'];
@@ -41,7 +46,11 @@ foreach ($months as $month) {
 
 // Get journal entries with notes
 ensureWorkoutLogTable();
-$entries = $selectedMonth ? dbFetchAll(
+$entryFilter = $searching
+    ? "AND me.notes LIKE ? ESCAPE '!'"
+    : 'AND me.user_date >= ? AND me.user_date < ?';
+$entryParams = $searching ? [$searchPattern] : [$monthStart, $monthEnd];
+$entries = ($selectedMonth || $searching) ? dbFetchAll(
     "SELECT
         me.user_date,
         me.mood_level,
@@ -60,9 +69,9 @@ $entries = $selectedMonth ? dbFetchAll(
      ) wl ON wl.user_id = me.user_id AND wl.user_date = me.user_date
      LEFT JOIN workout_log workout ON workout.user_id = me.user_id AND workout.user_date = me.user_date
      WHERE me.user_id = ? AND me.notes IS NOT NULL AND me.notes != ''
-       AND me.user_date >= ? AND me.user_date < ?
-     ORDER BY me.user_date DESC",
-    [$userId, $userId, $monthStart, $monthEnd]
+       $entryFilter
+     ORDER BY me.user_date DESC LIMIT 100",
+    [$userId, $userId, ...$entryParams]
 ) : [];
 
 $requiredChecklistItems = dbFetchAll(
@@ -122,6 +131,12 @@ include __DIR__ . '/../includes/header.php';
 
     </div>
 
+    <?php if ($totalEntries > 0): ?>
+        <form method="post" action="/challenge/app/journal_history.php" class="journal-search" role="search">
+            <label for="journalSearch">Search your entries</label>
+            <div><input id="journalSearch" type="search" name="journal_search" maxlength="160" value="<?= h($search) ?>"><button class="btn btn-secondary">Search</button></div>
+        </form>
+    <?php endif; ?>
     <?php if ($totalEntries === 0): ?>
         <div class="empty-state">
             <div class="empty-icon"><i data-lucide="book-open"></i></div>
@@ -131,7 +146,7 @@ include __DIR__ . '/../includes/header.php';
                 <i data-lucide="plus"></i> Write Entry
             </a>
         </div>
-    <?php elseif (!$selectedMonth): ?>
+    <?php elseif (!$selectedMonth && !$searching): ?>
         <div class="journal-months">
             <?php foreach ($months as $month): ?>
                 <?php $folderDate = new DateTimeImmutable($month['month'] . '-01'); ?>
@@ -144,7 +159,8 @@ include __DIR__ . '/../includes/header.php';
         </div>
     <?php else: ?>
         <a class="btn btn-secondary" href="/challenge/app/journal_history.php"><i data-lucide="arrow-left"></i> All months</a>
-        <h2 class="journal-month-heading"><?= h($monthDate->format('F Y')) ?></h2>
+        <h2 class="journal-month-heading"><?= $searching ? 'Search results' : h($monthDate->format('F Y')) ?></h2>
+        <?php if ($searching && !$entries): ?><p>No journal entries matched. Try another word.</p><?php endif; ?>
         <div class="journal-entries accordion">
             <?php foreach ($entries as $index => $entry): ?>
                 <?php
@@ -246,7 +262,7 @@ include __DIR__ . '/../includes/header.php';
         </script>
     <?php endif; ?>
     <footer class="journal-history-footer">
-        <span class="entries-count"><?= $selectedMonth ? $monthCount . ' journals / ' . $monthDate->format('t') . ' days' : $totalEntries . ' journal entries' ?></span>
+        <span class="entries-count"><?= $searching ? (count($entries) === 100 ? 'First 100 matches' : count($entries) . ' matches') : ($selectedMonth ? $monthCount . ' journals / ' . $monthDate->format('t') . ' days' : $totalEntries . ' journal entries') ?></span>
         <a href="/challenge/app/export_journal.php" class="btn btn-secondary"><i data-lucide="download"></i> Export</a>
     </footer>
 </div>

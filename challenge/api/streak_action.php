@@ -98,8 +98,8 @@ switch ($action) {
         try {
             $user = getCurrentUser();
             $circles = dbFetchAll(
-                "SELECT circle_id FROM inner_circle_members WHERE user_id = ?",
-                [$userId]
+                "SELECT circle_id FROM inner_circle_members WHERE user_id = ? AND ? = 1",
+                [$userId, (int) ($user['share_circle_progress'] ?? 0)]
             );
             foreach ($circles as $circle) {
                 postSystemMessage(

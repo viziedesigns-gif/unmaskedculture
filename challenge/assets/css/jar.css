@@ -1,0 +1,204 @@
+/* Jar uses the same paper, ink and brass as Kinto's account setup. */
+body.jar-page-body {
+    --ink: #203c33;
+    --soft-ink: #526359;
+    --brass: #846028;
+    --paper: #fffdf7;
+    --jar-line: #dedbcf;
+    background: radial-gradient(ellipse at 52% 39%, #fffaf0, transparent 62%), #f5f2eb;
+    color: var(--ink);
+}
+.jar-page-body .main-content { padding-top: 8px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.jar-page-body.has-podcast-mini .main-content { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
+.jar-page-body .mobile-header { background: #f5f2ebeb; }
+.jar-history-open, .jar-unread, .jar-kicker, .jar-action, .jar-icon, .paper-meta span, .paper-meta { display: inline-flex; align-items: center; gap: 8px; }
+.jar-history-open, .jar-unread, .jar-action, .jar-icon { min-height: 44px; justify-content: center; font-weight: 750; text-decoration: none; }
+.jar-history-open { border-radius: 24px; padding: 0 16px; font-size: .85rem; background: #fffdf8c9; border: 1px solid var(--jar-line); color: var(--ink); }
+.jar-history-open svg, .jar-action svg, .jar-icon svg { width: 18px; height: 18px; flex-shrink: 0; }
+.keepsake { width: min(100%, 440px); margin: 0 auto; text-align: center; }
+.keepsake-title h1, .jar-paper h2, .jar-history-page h1 {
+    font: 400 clamp(2.35rem, 9.5vw, 3.5rem)/1.08 Georgia, serif;
+    letter-spacing: -.047em;
+    color: var(--ink);
+    margin: 0;
+}
+#jarCountLine { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 0; color: var(--brass); font-size: .78rem; font-weight: 750; letter-spacing: .035em; }
+#jarCountLine::before, #jarCountLine::after { content: ''; width: 26px; height: 1px; background: #cfb787; }
+#jarPage button { cursor: pointer; transition: background .2s, color .2s, transform .22s var(--ease-out); }
+#jarPage button:disabled { cursor: wait; }
+#jarPage .vessel {
+    display: block;
+    width: calc(100% + 28px);
+    margin: 0 -14px;
+    padding: 0;
+    border: none;
+    border-radius: 40%;
+    background: none;
+    line-height: 0;
+}
+.jar-art { display: block; width: 100%; height: auto; max-height: clamp(232px, 40svh, 396px); overflow: visible; }
+#jarLid { transform-origin: 220px 65px; }
+[data-paper] { --slip: #e6c992; }
+[data-paper=encouragement] { --slip: #e7a469; }
+[data-paper=memory] { --slip: #8db5a3; }
+[data-paper=happy_moment] { --slip: #e5a294; }
+[data-paper=gratitude] { --slip: #b7aacd; }
+.jar-art [data-paper] { color: var(--slip); }
+.keepsake-tools { position: relative; width: min(100%, 400px); margin: auto; }
+.jar-unread { color: var(--ink); font-size: .84rem; margin-bottom: 8px; }
+.jar-unread svg { color: var(--brass); width: 17px; }
+#jarWelcome { color: var(--soft-ink); margin: 0 auto 20px; font-size: .94rem; max-width: 35ch; line-height: 1.55; text-wrap: balance; }
+.keepsake-actions { display: flex; gap: 10px; }
+.jar-action {
+    flex: 1;
+    min-width: 0;
+    min-height: 54px;
+    border-radius: 17px;
+    border: 1px solid #c4cabe;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: .92rem;
+    line-height: 1.3;
+    padding: 12px 9px;
+}
+.jar-action.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); box-shadow: 0 6px 15px #223e3014; }
+.jar-action.primary svg { color: #f6d79f; }
+.jar-cycle { font-size: .76rem; color: var(--soft-ink); line-height: 1.4; margin: 13px 0 0; }
+.jar-feedback { top: 0; max-width: 100%; position: absolute; margin: 0; width: fit-content; left: 50%; transform: translate(-50%,-122%); padding: 7px 16px; background: #fffdf7; box-shadow: 0 4px 25px #35290c1c; border-radius: 24px; font-size: .84rem; font-weight: 750; pointer-events: none; }
+.jar-feedback:empty, #jarFormStatus:empty { display: none; }
+.jar-inspiration {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: clamp(20px, 3.8svh, 34px);
+    padding: 17px 12px 17px 20px;
+    border-radius: 5px 22px 22px 5px;
+    border: 1px solid #e8deca;
+    border-left: 3px solid #c7a15e;
+    background: linear-gradient(110deg,#fffdf8,#f9f3e6);
+    box-shadow: 0 5px 14px #59431c06;
+}
+#jarPrompt, .jar-icon { border: 0; color: var(--ink); background: none; padding: 0; }
+#jarPrompt { text-align: left; flex: 1; min-width: 0; }
+.jar-kicker, .jar-paper h2.jar-kicker { color: var(--brass); font: 800 .68rem/1.4 var(--font-sans); text-transform: uppercase; letter-spacing: .12em; }
+.jar-kicker svg { width: 15px; height: 15px; }
+#jarPromptText { display: block; font: 400 1.23rem/1.28 Georgia, serif; letter-spacing: -.022em; margin-top: 5px; text-wrap: pretty; }
+.jar-icon { min-width: 44px; border-radius: 50%; background: #e9e6d991; }
+#jarNextPrompt { color: var(--brass); background: #eee4cdad; }
+.jar-icon svg { stroke-width: 1.7; }
+.jar-paper {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 0;
+    border: none;
+    border-radius: 28px;
+    width: min(92vw, 460px);
+    max-width: none;
+    max-height: calc(100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    color: var(--ink);
+    background: var(--paper);
+    box-shadow: 0 25px 95px #172d2445;
+    overscroll-behavior: contain;
+}
+.jar-paper::backdrop { background: #1e3129a1; backdrop-filter: blur(6px); }
+body:has(.jar-paper[open]) { overflow: hidden; }
+.jar-paper form, .jar-paper article { padding: clamp(18px, 5.5vw, 30px); margin: 0; }
+.jar-paper header { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+.jar-paper h2 { font-size: 1.9rem; }
+.jar-paper .jar-action { width: 100%; }
+#jarQuestion { font: 1.14rem/1.4 Georgia, serif; margin: 0 0 16px; }
+#jarMessage {
+    width: 100%;
+    display: block;
+    resize: vertical;
+    padding: 14px;
+    min-height: 90px;
+    height: clamp(110px, 22dvh, 205px);
+    border: 1px solid #d5d8c9;
+    border-radius: 15px;
+    color: var(--ink);
+    background: #faf8f0;
+    font-size: 1rem;
+    line-height: 1.6;
+}
+#jarMessage:focus { outline: 2px solid #668670; outline-offset: 0; }
+.paper-meta { display: flex; justify-content: space-between; font-size: .74rem; color: var(--soft-ink); margin: 10px 0 18px; }
+.paper-meta span { gap: 4px; }
+.paper-meta svg { width: 13px; height: 13px; }
+.jar-paper fieldset { padding: 0; border: 0; margin: 0 0 20px; min-width: 0; }
+.jar-paper legend { font-size: .82rem; font-weight: 750; margin-bottom: 7px; }
+.jar-types { display: flex; gap: 5px; flex-wrap: wrap; }
+.jar-types label { position: relative; cursor: pointer; }
+.jar-types input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.jar-types span { display: inline-flex; gap: 7px; align-items: center; min-height: 42px; font-size: .79rem; font-weight: 650; border-radius: 13px; padding: 0 10px; border: 1px solid var(--jar-line); }
+.jar-types span::before, #jarRevealType::before { content: ''; border-radius: 50%; background: var(--slip); width: 10px; height: 10px; }
+.jar-types input:checked + span { border-color: var(--ink); background: #e7ede4; }
+.jar-types input:focus-visible + span { outline: 2px solid var(--brass); outline-offset: 2px; }
+#jarFormStatus { color: #953c2a; font-size: .85rem; margin-bottom: 12px; }
+#jarRevealModal { border-radius: 8px 24px 24px; background: linear-gradient(165deg, color-mix(in srgb, var(--slip) 23%, #fffdf7), #fffdf7 70%); }
+#jarUnfoldedNote { border-top: 6px solid var(--slip); }
+#jarRevealMessage { font: 400 clamp(1.45rem,6vw,1.9rem)/1.4 Georgia,serif; color: var(--ink); letter-spacing: -.024em; margin: 24px 0 30px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#jarRevealMessage.long-note { font-size: 1.17rem; line-height: 1.55; }
+.jar-signature { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; border-top: 1px solid var(--jar-line); padding: 15px 0 24px; font-size: .8rem; color: var(--soft-ink); overflow-wrap: anywhere; }
+#jarRevealAuthor { font-weight: 800; color: var(--ink); }
+@media (hover:hover) {
+    #jarPage .jar-action.primary:hover { background: #345946; }
+    #jarPage .vessel:hover { transform: translateY(-3px); }
+    #jarPage .jar-icon:hover, .jar-history-open:hover, .jar-action:not(.primary):hover { background: #e6ebdf; color: var(--ink); }
+}
+@media (min-width: 850px) {
+    .jar-home .main-content { display: grid; align-items: center; }
+    .keepsake { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-rows: auto auto; width: min(100%,970px); gap: 25px clamp(18px,5vw,70px); text-align: left; }
+    #jarPage .vessel { grid-column: 1; grid-row: 1/3; align-self: center; }
+    .jar-art { max-height: 470px; }
+    .keepsake-title { align-self: end; }
+    #jarCountLine { justify-content: start; }
+    #jarCountLine::before { display: none; }
+    .keepsake-tools, #jarWelcome { margin-left: 0; }
+    .keepsake-tools { margin-top: 0; }
+    .jar-feedback { top: auto; bottom: -44px; transform: translateX(-50%); width: max-content; }
+}
+@media (max-height: 730px) and (max-width: 849px) {
+    .jar-home .main-content { padding-top: 0; }
+    .jar-home .mobile-header { min-height: 58px; padding-block: 7px; }
+    .jar-art { max-height: clamp(166px,32svh,232px); }
+    .keepsake-title h1 { font-size: 2rem; }
+    .jar-inspiration { margin-top: 16px; padding-block: 11px; }
+    #jarWelcome { margin-bottom: 12px; font-size: .85rem; }
+}
+@media (max-width: 365px) {
+    #jarPromptText { font-size: 1.09rem; }
+    .jar-action { font-size: .83rem; gap: 6px; padding-inline: 5px; }
+    .jar-types span { font-size: .74rem; padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .jar-paper[open] { animation: paper-rise .32s var(--ease-out); }
+    #jarRevealModal[open] { animation: paper-open .42s var(--ease-out); }
+    .jar-starlight { animation: glimmer 2.1s ease-in-out 2; }
+    @keyframes glimmer { 50% { opacity: .38; } }
+    @keyframes paper-rise { from { opacity: 0; transform: translateY(22px); } }
+    @keyframes paper-open { from { opacity: 0; transform: perspective(650px) rotateX(-20deg) translateY(32px) scale(.87); } }
+}
+
+/* History pairs the folded paper colors with readable, owner-only notes. */
+.jar-history-page { width: min(100%, 710px); margin: auto; }
+.jar-history-title, .jar-history-card__top, .jar-pagination { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.jar-history-title > span, .jar-pagination span { display: inline-flex; align-items: center; gap: 6px; color: var(--soft-ink); font-size: .8rem; font-weight: 650; }
+.jar-history-title h1 { margin-top: 4px; }
+.jar-history-title { margin: 8px 0 24px; align-items: end; flex-wrap: wrap; }
+.jar-history-title > span { margin-bottom: 4px; font-size: .9rem; }
+.jar-history-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.jar-history-card { padding: 12px 20px 18px; border-radius: 4px 20px 20px 4px; background: var(--paper); border-left: 4px solid var(--slip); box-shadow: 0 4px 17px #4a3d1a09; }
+.jar-history-card .jar-kicker { color: var(--soft-ink); }
+.jar-history-card .jar-kicker::before { content:''; width: 10px; height: 10px; border-radius: 50%; background: var(--slip); }
+.jar-history-card .jar-icon { background: none; color: var(--soft-ink); cursor: pointer; margin-right: -10px; }
+.jar-history-card .jar-icon:hover { background: #f7ebe3; color: #953e2d; }
+.jar-history-card > p { margin: 5px 0 18px; white-space: pre-wrap; overflow-wrap: anywhere; font: 1.2rem/1.5 Georgia,serif; letter-spacing: -.01em; }
+.jar-history-card footer { border-top: 1px solid var(--jar-line); padding-top: 12px; display: flex; flex-wrap: wrap; gap: 3px 12px; color: var(--soft-ink); font-size: .76rem; overflow-wrap: anywhere; }
+.jar-history-card footer span:first-child { color: var(--ink); font-weight: 750; margin-right: auto; }
+.jar-report-form { margin-bottom: 10px; }
+.jar-pagination { margin: 26px 0; flex-wrap: wrap; }
+.jar-empty-history { text-align: center; padding: 36px 16px; background: var(--paper); border-radius: 20px; }
+.jar-empty-history svg { color: var(--brass); margin-bottom: 12px; }
+.jar-empty-history p { margin: 12px auto 20px; color: var(--soft-ink); }

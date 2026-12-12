@@ -169,11 +169,8 @@ body.kinto-app { background: var(--background); font-family: var(--font-sans); f
 .kinto-app .auth-footer { margin-top: 26px; border: 0; font-size: .82rem; }
 .kinto-app .auth-footer a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 /* Cross-document transitions preserve the server-rendered app and browser history. */
-@view-transition { navigation: auto; }
-::view-transition-old(root) { animation: kinto-page-out 140ms ease both; }
-::view-transition-new(root) { animation: kinto-page-in 200ms var(--ease-out) both; }
-@keyframes kinto-page-out { to { opacity: 0; transform: translateY(-4px); } }
-@keyframes kinto-page-in { from { opacity: 0; transform: translateY(8px); } }
+.kinto-app .main-content { animation: kinto-page-in 200ms var(--ease-out); }
+@keyframes kinto-page-in { from { opacity: 0; } }
 @keyframes kinto-sheet-in { from { opacity: 0; transform: translateY(24px); } }
 @media (min-width: 900px) {
     .kinto-app .dashboard { max-width: 780px; margin: auto; }
@@ -196,7 +193,7 @@ body.kinto-app { background: var(--background); font-family: var(--font-sans); f
 }
 @media (prefers-reduced-motion: reduce) {
     *,*::before,*::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
-    ::view-transition-old(root),::view-transition-new(root) { animation: none; }
+    .kinto-app .main-content { animation: none; }
 }
 /* Daily alignment and journal organization. */
 .kinto-app .bottom-nav-item.primary { padding-top: 7px; }
@@ -216,7 +213,38 @@ body.kinto-app { background: var(--background); font-family: var(--font-sans); f
 .daily-summary a { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); }
 .daily-summary svg { width: 16px; height: 16px; }
 .kinto-app .daily-path-summary { margin-bottom: 0; }
-.kinto-app .feed-progress-banner > .streaks-entry { margin: 4px 0 12px; }
+.feed-standing-tools { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.kinto-app .feed-standing-tools .streaks-entry, .feed-standing-tools summary { margin: 0; padding: 9px 0; cursor: pointer; }
+.feed-standing-tools details.circle-safety-menu { margin: 0; }
+.feed-standing-tools details[open] { width: 100%; padding-bottom: 12px; }
+.kinto-app .feed-member-chip { min-width: 62px; gap: 4px; }
+.standing-face { display: grid; justify-items: center; position: relative; }
+.standing-face .feed-member-chip__avatar { display: block; width: 46px; height: 46px; }
+.standing-face .feed-member-chip__crown { right: -6px; top: -10px; }
+.standing-streak {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    margin-top: -10px;
+    border: 2px solid var(--surface);
+    border-radius: 999px;
+    padding: 3px 7px;
+    color: #fffdf8;
+    background: #224433;
+    font: 800 .75rem/1.2 Manrope, sans-serif;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 5px #36281217;
+}
+.standing-streak svg { width: 13px; height: 13px; color: #ffd286; }
+.standing-streak svg:last-child:not(:first-child) { width: 10px; height: 10px; color: #fffdf8; }
+.kinto-app .feed-member-chip__name { order: 1; font-size: .76rem; color: var(--text); font-weight: 700; }
+.kinto-app .feed-member-chip__score { order: 2; }
+@media (prefers-reduced-motion: no-preference) {
+    .standing-streak { animation: streak-in .32s cubic-bezier(.2,.9,.3,1.3) both; }
+    @keyframes streak-in { from { transform: scale(.8) translateY(4px); opacity: 0; } }
+}
 .journal-months { display: grid; gap: 12px; }
 .journal-month-folder { display: flex; align-items: center; gap: 16px; padding: 22px 18px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); color: var(--text); }
 .journal-month-folder > span { flex: 1; }
@@ -226,3 +254,72 @@ body.kinto-app { background: var(--background); font-family: var(--font-sans); f
 .journal-month-heading { margin: 24px 0 16px; }
 .journal-history-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border); }
 .journal-history-footer .entries-count { margin: 0; font-size: .8rem; }
+/* A short first check-in and a clear invitation preview. */
+.daily-check-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 18px; margin: 0 0 18px; border-radius: 21px; background: #e5eadc; }
+.daily-check-in h2 { margin: 0 0 4px; }
+.daily-check-in a { display: inline-flex; align-items: center; min-height: 39px; color: #354c3b; font-size: .84rem; text-decoration: underline; text-underline-offset: .22em; }
+.kinto-app .daily-check-in .btn, .kinto-app .circle-invitation .btn { min-height: 48px; }
+.daily-invite { margin-bottom: 16px; }
+.circle-invitation { max-width: 32rem; margin: clamp(20px, 8vw, 72px) auto; padding: clamp(22px,5vw,36px); border: 1px solid var(--border); border-radius: 26px; background: var(--surface); }
+.circle-invitation__icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 15px; background: #e5eadc; margin-bottom: 15px; }
+.circle-invitation p { margin-top: 12px; }
+.circle-invitation form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.daily-reminder-offer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 18px; }
+.daily-reminder-offer > a { color: #354c3b; text-decoration: underline; text-underline-offset: .22em; }
+.kinto-app .checklist-checkbox { position: relative; cursor: pointer; min-height: 48px; align-items: center; }
+.checklist-checkbox__input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%); overflow: hidden; }
+.kinto-app .checklist-checkbox:focus-within { outline: 3px solid #8d713a; outline-offset: 3px; }
+.kinto-app .checklist-checkbox .item-check { margin-top: 0; }
+.kinto-app .streak-pause-panel { margin-bottom: 18px; }
+.streak-pause-panel form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.streak-pause-panel select { min-height: 46px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: inherit; }
+.safety-control-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; margin-top: 12px; }
+.circle-safety-menu { margin-bottom: 8px; font-size: .84rem; }
+.circle-safety-menu form { display: inline-block; margin-right: 10px; }
+.message-report { display: inline-block; }
+.message-report button { min-height: 32px; padding: 0 8px; border: 0; background: none; color: var(--text-secondary); text-decoration: underline; cursor: pointer; }
+.jar-report-form { margin-top: 8px; }
+.journal-search { display: grid; gap: 7px; margin: 0 0 20px; }
+.journal-search label { font-weight: 700; }
+.journal-search > div { display: flex; align-items: stretch; gap: 8px; }
+.journal-search input { min-width: 0; flex: 1; padding: 8px 12px; font: inherit; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.checklist-undo { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.checklist-undo button { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }
+.kinto-app dialog.celebration-overlay:not([open]) { display: none; }
+.kinto-app dialog.celebration-overlay[open] { display: flex; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
+.kinto-app dialog.celebration-overlay::backdrop { background: var(--surface); }
+@media (prefers-reduced-motion: reduce) { .kinto-app .celebration-content { animation: none; } }
+.kinto-app dialog.mood-dialog[open] { display: flex; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; }
+.kinto-app dialog.mood-dialog::backdrop { background: transparent; }
+.kinto-app dialog.journal-fullscreen:not([open]) { display: none; }
+.kinto-app dialog.journal-fullscreen[open] { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; }
+.kinto-app .daily-path-summary .profile-kicker { color: #526c58; }
+.kinto-app .daily-path-summary .progress-track { background: #e5e8dd; box-shadow: none; }
+.kinto-app .daily-path-summary .progress-fill-large { background: linear-gradient(90deg, #598468, #2e5d48); box-shadow: none; }
+.kinto-app dialog.mood-dialog[open] { opacity: 1; visibility: visible; justify-content: center; }
+.kinto-app dialog.mood-dialog[open] .modal-content { min-height: 0; max-width: 520px; transform: none; }
+@media (min-width: 701px) {
+    .kinto-app dialog.mood-dialog[open] { align-items: center; }
+    .kinto-app dialog.mood-dialog[open] .modal-content { border-radius: 26px; }
+}
+.kinto-app .member-profile-hero.profile-tone-grove:not(.has-photo) { background: linear-gradient(145deg, #4b7357, #17382e); }
+.kinto-app .member-profile-hero.profile-tone-dusk:not(.has-photo) { background: linear-gradient(145deg, #626699, #333b57); }
+.kinto-app .member-profile-hero.profile-tone-terracotta:not(.has-photo) { background: linear-gradient(145deg, #a5654d, #57382f); }
+.kinto-app dialog.mood-dialog { transition: none; }
+.kinto-app dialog.mood-dialog:not([open]) { display: none; }
+.kinto-app .feedback-reply {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    min-height: 48px;
+    font-size: .9rem;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.kinto-app .feedback-reply input {
+    flex: 0 0 auto;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+}
+.kinto-app #crisis-support { scroll-margin-top: 5.5rem; }

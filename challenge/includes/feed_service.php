@@ -3,6 +3,7 @@
 
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/streak_service.php';
+require_once __DIR__ . '/safety_service.php';
 
 function ensureFeedReactionTable(): void {
     if (!empty($GLOBALS['__feed_reactions_ready'])) return;
@@ -50,29 +51,63 @@ function validateCircleMentionIds(array $requestedIds, int $circleId, int $sende
  * Return circle members ordered by today's checklist progress with shared
  * competition ranks (7,7,6 => 1,1,3). Only positive top-three scores rank.
  */
-function getRankedCircleMembers(int $circleId, string $userDate): array {
+function getRankedCircleMembers(int $circleId, string $userDate, int $viewerId): array {
     require_once __DIR__ . '/shop_service.php';
     require_once __DIR__ . '/avatar_service.php';
     $frameSelect = shopFrameSelectSql('u');
     $avatarSelect = avatarSelectSql('u');
+    $sharing = hasPublicProfileColumn('share_circle_progress') ? 'u.share_circle_progress' : '0';
+    $visible = circleVisibilitySql($viewerId, 'u.id');
     $members = dbFetchAll(
-        "SELECT u.id, u.first_name, u.last_name, u.profile_pic, u.chat_bubble_color $frameSelect $avatarSelect, icm.role
+        "SELECT u.id, u.first_name, u.last_name, u.profile_pic, u.chat_bubble_color $frameSelect $avatarSelect, icm.role, $sharing AS shares_progress,
+                CASE WHEN $sharing = 1 OR u.id = ? THEN COALESCE(s.current_streak, 0) END AS current_streak,
+                s.last_completed_date, u.timezone
          FROM inner_circle_members icm
          JOIN users u ON icm.user_id = u.id
-         WHERE icm.circle_id = ?
+         LEFT JOIN user_streaks s ON s.user_id = u.id
+         WHERE icm.circle_id = ? AND $visible
          ORDER BY u.first_name, u.last_name",
-        [$circleId]
+        [$viewerId, $circleId]
     );
-    $memberIds = array_map(static fn($member) => (int) $member['id'], $members);
-    $progress = getUsersChecklistProgressForDate($memberIds, $userDate);
+    // Each member completes their own local day. Batch by date so score and
+    // streak still agree across midnight without one progress query per person.
+    $dates = [];
+    $localDates = [];
+    foreach ($members as $member) {
+        if ($member['current_streak'] === null) continue;
+        try {
+            $date = computeUserDate($member['timezone'] ?? DEFAULT_TIMEZONE);
+        } catch (Exception $e) {
+            $date = $userDate;
+        }
+        $localDates[$member['id']] = $date;
+        if ($member['shares_progress']) $dates[$date][] = $member['id'];
+    }
+    $progress = [];
+    foreach ($dates as $date => $ids) {
+        $progress += getUsersChecklistProgressForDate($ids, $date);
+    }
 
     foreach ($members as &$member) {
         $member['id'] = (int) $member['id'];
         $member['name'] = trim((string) $member['first_name'] . ' ' . (string) $member['last_name']);
         $memberProgress = $progress[(int) $member['id']] ?? ['done' => 0, 'required' => 7, 'tone' => 'empty'];
-        $member['done'] = (int) $memberProgress['done'];
-        $member['required'] = (int) $memberProgress['required'];
-        $member['tone'] = (string) $memberProgress['tone'];
+        $member['shares_progress'] = !empty($member['shares_progress']);
+        // The stored count is current until a full local day is missed. Only
+        // possible gaps need the same grace, pause and repair checks as Daily.
+        if ($member['current_streak'] !== null) {
+            $member['current_streak'] = (int) $member['current_streak'];
+            if ($member['current_streak'] > 0 && $member['last_completed_date']) {
+                $today = $localDates[$member['id']];
+                if ($member['last_completed_date'] < (new DateTimeImmutable($today))->modify('-1 day')->format('Y-m-d')) {
+                    $member['current_streak'] = getStreakStatus($member['id'])['current_streak'];
+                }
+            }
+        }
+        unset($member['last_completed_date'], $member['timezone']);
+        $member['done'] = $member['shares_progress'] ? (int) $memberProgress['done'] : null;
+        $member['required'] = $member['shares_progress'] ? (int) $memberProgress['required'] : null;
+        $member['tone'] = $member['shares_progress'] ? (string) $memberProgress['tone'] : 'empty';
         $member['profile_pic_url'] = profilePicUrl($member['profile_pic'] ?? null);
         $member['frame_css'] = resolveFrameCssFromId($member['equipped_frame'] ?? null);
     }

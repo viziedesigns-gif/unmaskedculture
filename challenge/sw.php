@@ -17,9 +17,11 @@ $appUiCss = assetUrl('/challenge/assets/css/app-ui.css');
 $appUiJs = assetUrl('/challenge/assets/js/app-ui.js');
 $remindersJs = assetUrl('/challenge/assets/js/reminders.js');
 $appJs = assetUrl('/challenge/assets/js/app.js');
+$lucideJs = assetUrl('/challenge/assets/vendor/lucide/lucide-1.88.0.min.js');
 $podcastPlayerJs = assetUrl('/challenge/assets/js/podcast-player.js');
 $siteShellJs = assetUrl('/challenge/assets/js/site-shell.js');
 $waterSceneJs = assetUrl('/challenge/assets/js/water-scene.js');
+$jarCss = assetUrl('/challenge/assets/css/jar.css');
 $jarSceneJs = assetUrl('/challenge/assets/js/jar-scene.js');
 $jarPageJs = assetUrl('/challenge/assets/js/jar-page.js');
 $kintoAvatarJs = assetUrl('/challenge/assets/js/kinto-avatar.js');
@@ -46,9 +48,11 @@ self.addEventListener('install', (event) => {
             '{$remindersJs}',
             '/challenge/assets/fonts/manrope-variable.ttf',
             '{$appJs}',
+            '{$lucideJs}',
             '{$podcastPlayerJs}',
             '{$siteShellJs}',
             '{$waterSceneJs}',
+            '{$jarCss}',
             '{$jarSceneJs}',
             '{$jarPageJs}',
             '{$kintoAvatarJs}',
@@ -67,7 +71,7 @@ self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
         const keep = new Set([SHELL_CACHE]);
         const keys = await caches.keys();
-        await Promise.all(keys.map((key) => keep.has(key) ? null : caches.delete(key)));
+        await Promise.all(keys.filter((key) => key.startsWith('challenge-shell-') && !keep.has(key)).map((key) => caches.delete(key)));
         await self.clients.claim();
     })());
 });
@@ -85,10 +89,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (request.mode === 'navigate') {
-        event.respondWith(fetch(request).catch(async () => {
-            const cachedDashboard = await caches.match('/challenge/app/dashboard.php');
-            if (cachedDashboard) return cachedDashboard;
-
+        event.respondWith(fetch(request).catch(() => {
             return new Response(
                 '<!doctype html><title>Kinto Offline</title><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui,sans-serif;padding:2rem;line-height:1.5"><h1>You are offline</h1><p>Reconnect to open Kinto and sync your latest activity.</p></body>',
                 { headers: { 'Content-Type': 'text/html; charset=utf-8' } }

@@ -1,96 +1,90 @@
 <?php
-/**
- * Kinto Jar - private encouragement and memory keepsake.
- */
+/** Kinto Jar — private notes and encouragement from your Circle. */
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/jar_service.php';
-
 requireOnboarding();
+
 $user = getCurrentUser();
 $userId = (int) getCurrentUserId();
-ensureJarTable();
-
 $entryCount = getJarEntryCount($userId);
-$visualTypes = getJarVisualTypes($userId);
+$visualTypes = getJarVisualTypes($userId, 18);
 $unreadCount = getUnreadJarCount($userId);
 $types = jarEntryTypes();
 $csrf = jarCsrfToken();
-$timezone = (string) ($user['timezone'] ?? DEFAULT_TIMEZONE);
 markJarSeen($userId);
 
 $pageTitle = 'Jar';
-$bodyClass = 'jar-page-body';
+$bodyClass = 'jar-page-body jar-home';
 include __DIR__ . '/../includes/header.php';
 ?>
-
-<div class="jar-page" id="jarPage" data-entry-count="<?= $entryCount ?>" data-entry-types="<?= h((string) json_encode($visualTypes)) ?>" data-csrf="<?= h($csrf) ?>">
-    <header class="jar-heading">
-        <p class="jar-eyebrow">A place to keep the good</p>
-        <h1>Your Jar</h1>
-        <p>Save encouragement, memories, gratitude, and the moments you want to find again.</p>
-        <?php if ($unreadCount > 0): ?>
-            <span class="jar-new-badge"><i data-lucide="sparkles"></i><?= $unreadCount ?> new from your circle</span>
-        <?php endif; ?>
-    </header>
-
-    <section class="jar-experience" aria-labelledby="jarVisualTitle">
-        <h2 class="visually-hidden" id="jarVisualTitle">Your visual keepsake Jar</h2>
-        <div class="jar-scene-wrap" id="jarSceneWrap">
-            <canvas id="jarSceneCanvas" class="jar-scene-canvas" aria-hidden="true"></canvas>
-            <div class="jar-css-fallback" id="jarCssFallback" aria-hidden="true">
-                <div class="jar-css-rim"></div>
-                <div class="jar-css-glass"><div class="jar-css-notes"></div></div>
-            </div>
-            <div class="jar-count-pill"><strong id="jarEntryCount"><?= $entryCount ?></strong><span><?= $entryCount === 1 ? 'kept moment' : 'kept moments' ?></span></div>
-        </div>
-        <button type="button" class="btn btn-primary btn-lg jar-pull-button" id="jarPullButton" <?= $entryCount < 1 ? 'disabled' : '' ?>>
-            <i data-lucide="sparkles"></i><span><?= $entryCount > 0 ? 'Pull a random note' : 'Add your first note' ?></span>
+<div id="jarPage" data-entry-count="<?= $entryCount ?>" data-entry-types="<?= h((string) json_encode($visualTypes)) ?>"
+     data-csrf="<?= h($csrf) ?>" data-day="<?= h(computeUserDate($user['timezone'] ?? DEFAULT_TIMEZONE)) ?>">
+    <div class="keepsake">
+        <header class="keepsake-title">
+            <h1>Your Jar</h1>
+            <p id="jarCountLine" aria-live="polite">
+                <span id="jarEntryCount"><?= $entryCount ? $entryCount . ($entryCount === 1 ? ' note saved' : ' notes saved') : 'A home for small joys' ?></span>
+            </p>
+        </header>
+        <button id="jarObject" class="vessel" type="button" aria-label="<?= $entryCount ? 'Pull a random note' : 'Write your first note' ?>">
+            <?php include __DIR__ . '/../includes/jar_art.php'; ?>
         </button>
-        <p class="jar-cycle-hint">Every note gets a turn before the Jar repeats one.</p>
-    </section>
-
-    <section class="jar-compose-card" aria-labelledby="jarComposeTitle">
-        <div class="jar-section-heading">
-            <div><p class="jar-eyebrow">Add something meaningful</p><h2 id="jarComposeTitle">Place a note in your Jar</h2></div>
-            <i data-lucide="heart-handshake" aria-hidden="true"></i>
-        </div>
-        <form id="jarAddForm" class="jar-add-form">
-            <div class="form-group">
-                <label for="jarEntryType">Type <span class="form-hint">(optional)</span></label>
-                <select id="jarEntryType" class="form-select">
-                    <?php foreach ($types as $value => $label): ?>
-                        <option value="<?= h($value) ?>"><?= h($label) ?></option>
-                    <?php endforeach; ?>
-                </select>
+        <section class="keepsake-tools" aria-label="Your notes">
+            <?php if ($unreadCount): ?>
+                <a class="jar-unread" href="/challenge/app/jar_history.php"><i data-lucide="mail"></i><?= $unreadCount ?> new <?= $unreadCount === 1 ? 'note' : 'notes' ?> from your Circle <i data-lucide="chevron-right"></i></a>
+            <?php endif; ?>
+            <p id="jarWelcome" <?= $entryCount ? 'hidden' : '' ?>>Save a memory, a kind word, or a little win. Pull one out whenever you need it.</p>
+            <div class="keepsake-actions">
+                <button type="button" class="jar-action primary" id="jarWriteButton"><i data-lucide="feather"></i><span><?= $entryCount ? 'Write a note' : 'Write your first note' ?></span></button>
+                <button type="button" class="jar-action" id="jarPullButton" <?= $entryCount ? '' : 'hidden' ?>><i data-lucide="shuffle"></i><span>Pull a note</span></button>
             </div>
-            <div class="form-group">
-                <label for="jarMessage">Your note</label>
-                <textarea id="jarMessage" class="form-textarea" maxlength="600" rows="5" required placeholder="Write an encouragement, a memory, a happy moment, or anything worth keeping..."></textarea>
-                <div class="jar-input-meta"><span id="jarFormStatus" role="status" aria-live="polite"></span><span><strong id="jarCharacterCount">0</strong>/600</span></div>
+            <p class="jar-cycle" id="jarCycle" <?= $entryCount < 2 ? 'hidden' : '' ?>>You’ll see every note before one repeats.</p>
+            <p class="jar-feedback" id="jarFeedback" role="status" aria-live="polite"></p>
+            <div class="jar-inspiration">
+                <button type="button" id="jarPrompt" aria-haspopup="dialog">
+                    <span class="jar-kicker"><i data-lucide="sparkles"></i> A little inspiration</span>
+                    <span id="jarPromptText" aria-live="polite"></span>
+                </button>
+                <button type="button" id="jarNextPrompt" class="jar-icon" aria-label="Try another prompt"><i data-lucide="refresh-cw"></i></button>
             </div>
-            <button type="submit" class="btn btn-primary btn-block"><i data-lucide="archive"></i> Place it in the Jar</button>
-        </form>
-    </section>
-    <a class="jar-history-link" href="/challenge/app/jar_history.php">
-        <span><i data-lucide="history"></i><span><strong>Jar history</strong><small>Review and manage every note you have kept</small></span></span>
-        <i data-lucide="chevron-right"></i>
-    </a>
-</div>
-
-<div id="jarRevealModal" class="modal jar-reveal-modal" role="dialog" aria-modal="true" aria-labelledby="jarRevealType">
-    <div class="modal-content">
-        <div class="modal-body jar-reveal-content">
-            <div class="jar-unfolded-note" id="jarUnfoldedNote">
-                <span class="jar-type-label" id="jarRevealType">A note from your Jar</span>
-                <blockquote id="jarRevealMessage"></blockquote>
-                <div class="jar-reveal-meta"><span id="jarRevealAuthor"></span><time id="jarRevealDate"></time></div>
-            </div>
-            <button type="button" class="btn btn-primary btn-lg" id="jarReturnButton"><i data-lucide="archive-restore"></i> Return it to the Jar</button>
-        </div>
+        </section>
     </div>
-</div>
 
-<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+    <dialog id="jarCompose" class="jar-paper" aria-labelledby="jarComposeTitle">
+        <form id="jarAddForm">
+            <header>
+                <h2 id="jarComposeTitle">Write a note</h2>
+                <button type="button" class="jar-icon" data-close aria-label="Close and keep draft on this page"><i data-lucide="x"></i></button>
+            </header>
+            <p id="jarQuestion" hidden></p>
+            <label class="visually-hidden" for="jarMessage">Your note</label>
+            <textarea id="jarMessage" maxlength="600" rows="5" autofocus required placeholder="What would you like to remember?" aria-describedby="jarFormStatus"></textarea>
+            <div class="paper-meta"><span><i data-lucide="lock-keyhole"></i> Only you can read this</span><span><span id="jarCharacterCount">0</span> / 600</span></div>
+            <fieldset>
+                <legend>Note type</legend>
+                <div class="jar-types">
+                    <?php foreach ($types as $value => $label): ?>
+                        <label data-paper="<?= h($value) ?>"><input type="radio" name="entry_type" value="<?= h($value) ?>" <?= $value === 'general' ? 'checked' : '' ?>><span><?= h($label) ?></span></label>
+                    <?php endforeach; ?>
+                </div>
+            </fieldset>
+            <p id="jarFormStatus" role="status"></p>
+            <button type="submit" class="jar-action primary"><i data-lucide="arrow-down-to-line"></i><span>Save to Jar</span></button>
+        </form>
+    </dialog>
+
+    <dialog id="jarRevealModal" class="jar-paper" aria-labelledby="jarRevealType" aria-describedby="jarRevealMessage">
+        <article id="jarUnfoldedNote">
+            <header>
+                <h2 class="jar-kicker" id="jarRevealType"></h2>
+                <button type="button" data-close class="jar-icon" aria-label="Close note"><i data-lucide="x"></i></button>
+            </header>
+            <blockquote id="jarRevealMessage"></blockquote>
+            <div class="jar-signature"><span id="jarRevealAuthor"></span><time id="jarRevealDate"></time></div>
+            <button type="button" data-close class="jar-action primary" id="jarReturnButton"><i data-lucide="undo-2"></i>Return to Jar</button>
+        </article>
+    </dialog>
+</div>
 <script type="module" src="<?= h(assetUrl('/challenge/assets/js/jar-scene.js')) ?>"></script>
 <script type="module" src="<?= h(assetUrl('/challenge/assets/js/jar-page.js')) ?>"></script>
 <?php include __DIR__ . '/../includes/footer.php'; ?>

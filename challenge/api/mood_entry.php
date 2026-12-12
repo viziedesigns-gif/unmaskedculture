@@ -41,25 +41,25 @@ $wasComplete = $previousStatus['is_today_completed'];
 
 // Check if this is an external journal entry. External journalers still
 // track mood in the app; they just do not save written notes here.
-$externalJournal = isset($input['external_journal']) ? (bool) $input['external_journal'] : false;
+$externalJournal = !($user['journal_in_app'] ?? 1);
 
 // Save mood for both in-app and external journal modes.
 $moodLevel = (int) ($input['mood_level'] ?? 0);
-$notes = $externalJournal ? '' : trim($input['notes'] ?? '');
+$notes = !$externalJournal && is_string($input['notes'] ?? null) ? trim($input['notes']) : '';
 
 if ($moodLevel < 1 || $moodLevel > 10) {
     jsonResponse(['success' => false, 'error' => 'Invalid mood level (1-10)']);
 }
 
-if (!$externalJournal && $notes === '') {
-    jsonResponse(['success' => false, 'error' => 'Please write a journal entry before submitting.']);
+if (strlen($notes) > 16000) {
+    jsonResponse(['success' => false, 'error' => 'Your note is too long. Please shorten it and try again.'], 422);
 }
 
 // Save mood entry (upsert)
 dbQuery(
     "INSERT INTO mood_entries (user_id, user_date, mood_level, notes, created_at_utc) 
      VALUES (?, ?, ?, ?, UTC_TIMESTAMP())
-     ON DUPLICATE KEY UPDATE mood_level = VALUES(mood_level), notes = VALUES(notes)",
+     ON DUPLICATE KEY UPDATE mood_level = VALUES(mood_level), notes = COALESCE(NULLIF(VALUES(notes), ''), notes)",
     [$userId, $userDate, $moodLevel, $notes]
 );
 

@@ -38,29 +38,14 @@ $lowestMood = $totalEntries > 0 ? min($moodValues) : 0;
 $moodCounts = $totalEntries > 0 ? array_count_values($moodValues) : [];
 $mostCommonMood = $totalEntries > 0 ? array_search(max($moodCounts), $moodCounts, true) : 0;
 
-$trend = 'stable';
-$trendValue = 0;
-$trendReason = 'not_enough_data';
-if ($totalEntries >= 7) {
-    $recentEntries = array_slice($moodEntries, -7);
-    $recentAvg = array_sum(array_column($recentEntries, 'mood_level')) / count($recentEntries);
-    if ($totalEntries >= 14) {
-        $previousEntries = array_slice($moodEntries, -14, 7);
-        $previousAvg = array_sum(array_column($previousEntries, 'mood_level')) / count($previousEntries);
-        $trendValue = round($recentAvg - $previousAvg, 1);
-        if ($trendValue > 0.5) {
-            $trend = 'up';
-            $trendReason = 'up';
-        } elseif ($trendValue < -0.5) {
-            $trend = 'down';
-            $trendReason = 'down';
-        } else {
-            $trendReason = 'stable';
-        }
-    } else {
-        $trendReason = 'first_week';
-    }
-}
+require_once __DIR__ . '/../includes/mood_insights.php';
+$trendEntries = $range === '7'
+    ? dbFetchAll('SELECT user_date, mood_level FROM mood_entries WHERE user_id = ? AND user_date BETWEEN ? AND ?',
+        [$userId, (new DateTimeImmutable($userDate))->modify('-13 days')->format('Y-m-d'), $userDate])
+    : $moodEntries;
+$weekTrend = getMoodWeekTrend($trendEntries, $userDate);
+$trend = $weekTrend['state'];
+$trendValue = $weekTrend['value'];
 
 $chartLabels = [];
 $chartData = [];
@@ -148,7 +133,7 @@ include __DIR__ . '/../includes/header.php';
                 <div class="stat-icon"><i data-lucide="<?= $trend === 'up' ? 'trending-up' : ($trend === 'down' ? 'trending-down' : 'minus') ?>"></i></div>
                 <div class="stat-info">
                     <span class="stat-value trend-<?= $trend ?>">
-                        <?= $trend === 'up' ? '+' . abs($trendValue) : ($trend === 'down' ? '-' . abs($trendValue) : 'Stable') ?>
+                        <?= $trend === 'up' ? '+' . abs($trendValue) : ($trend === 'down' ? '-' . abs($trendValue) : ($trend === 'stable' ? 'Stable' : '—')) ?>
                     </span>
                     <span class="stat-label">7-day</span>
                 </div>
@@ -165,6 +150,7 @@ include __DIR__ . '/../includes/header.php';
         </div>
 
         <div class="trend-analysis">
+            <p class="form-hint"><?= $weekTrend['recent'] ?>/7 recent days logged · <?= $weekTrend['previous'] ?>/7 prior days logged</p>
             <div class="trend-content">
                 <?php if ($trend === 'up'): ?>
                     <div class="trend-badge positive"><i data-lucide="trending-up" class="trend-icon"></i><span>Trending upward</span></div>
@@ -172,11 +158,12 @@ include __DIR__ . '/../includes/header.php';
                 <?php elseif ($trend === 'down'): ?>
                     <div class="trend-badge negative"><i data-lucide="trending-down" class="trend-icon"></i><span>Trending lower</span></div>
                     <p>Your mood has been lower recently. Consider reaching out to your Inner Circle for support.</p>
+                <?php elseif ($trend === 'insufficient'): ?>
+                    <div class="trend-badge neutral"><i data-lucide="minus" class="trend-icon"></i><span>Not enough check-ins yet</span></div>
+                    <p>A weekly comparison needs at least three check-ins in each week.</p>
                 <?php else: ?>
                     <div class="trend-badge neutral"><i data-lucide="minus" class="trend-icon"></i><span>Stable mood</span></div>
-                    <?php if ($trendReason === 'first_week' || $trendReason === 'not_enough_data'): ?>
-                        <p>Keep logging daily to build a fuller trend. Your current average is <?= $avgMood ?>/10.</p>
-                    <?php elseif ($avgMood <= 4): ?>
+                    <?php if ($avgMood <= 4): ?>
                         <p>Your mood has been steady, but it is sitting on the lower side. Consider reaching out to your Inner Circle for support.</p>
                     <?php elseif ($avgMood >= 7): ?>
                         <p>Your mood has been steady in a strong range. Keep protecting the rhythms that are helping.</p>

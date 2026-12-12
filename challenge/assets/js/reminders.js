@@ -1,7 +1,7 @@
 /* One permission introduction, with native daily reminders and browser push. */
 (() => {
     'use strict';
-    const DAILY_ID = 17001, TEST_ID = 17002;
+    const DAILY_ID = 17001, TEST_ID = 17002, RETURN_ID = 17003;
     const INTRO_KEY = 'kintoReminderIntroV1', DEVICE_OFF_KEY = 'kintoRemindersOff';
     const native = window.Capacitor?.isNativePlatform?.() === true;
     const plugin = native && window.Capacitor?.isPluginAvailable?.('LocalNotifications')
@@ -66,18 +66,33 @@
         if (syncing) return syncing;
         syncing = (async () => {
             // Cancel only notifications owned by this feature, including on logout.
-            await plugin.cancel({notifications: context.signedIn ? [{id: DAILY_ID}] : [{id: DAILY_ID}, {id: TEST_ID}]});
+            const ids = context.signedIn ? [DAILY_ID, RETURN_ID] : [DAILY_ID, TEST_ID, RETURN_ID];
+            await plugin.cancel({notifications: ids.map(id => ({id}))});
             if (!context.signedIn || !context.enabled || storage.get(DEVICE_OFF_KEY) === '1' || await permission() !== 'granted') return;
             const match = /^(\d{2}):(\d{2})$/.exec(context.time || '');
             const hour = match && Number(match[1]) < 24 ? Number(match[1]) : 18;
             const minute = match && Number(match[2]) < 60 ? Number(match[2]) : 0;
-            await plugin.createChannel({id: 'kinto-daily', name: 'Daily reminders', description: 'A gentle nudge for your daily rhythm', importance: 3, visibility: 0});
-            await plugin.schedule({notifications: [{
+            const daily = {
                 id: DAILY_ID, title: 'A little time for you',
                 body: 'Your daily rhythm is here. Take one small step with Kinto.',
                 channelId: 'kinto-daily', smallIcon: 'ic_kinto_notification', iconColor: '#B99A59',
                 schedule: {on: {hour, minute}, repeats: true}, isExactNotification: false
-            }]});
+            };
+            const pauseDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(context.pausedThrough || '');
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            if (pauseDate) {
+                const firstAfterPause = new Date(+pauseDate[1], +pauseDate[2] - 1, +pauseDate[3] + 1, hour, minute);
+                if (firstAfterPause >= today) {
+                    if (firstAfterPause > new Date()) {
+                        // A single check-in on the first day back also works with the app closed.
+                        daily.id = RETURN_ID;
+                        daily.schedule = {at: firstAfterPause};
+                    }
+                }
+            }
+            await plugin.createChannel({id: 'kinto-daily', name: 'Daily reminders', description: 'A gentle nudge for your daily rhythm', importance: 3, visibility: 0});
+            await plugin.schedule({notifications: [daily]});
         })();
         try { await syncing; } finally { syncing = null; }
     }
@@ -118,7 +133,7 @@
     async function disable() {
         storage.set(DEVICE_OFF_KEY, '1');
         if (plugin) {
-            await plugin.cancel({notifications: [{id: DAILY_ID}, {id: TEST_ID}]});
+            await plugin.cancel({notifications: [{id: DAILY_ID}, {id: TEST_ID}, {id: RETURN_ID}]});
         } else if (supported) {
             const worker = await registration();
             const subscription = await worker.pushManager.getSubscription();
@@ -224,27 +239,39 @@
     }
 
     async function init() {
+        // Remove the browser's subscription on sign-out, including legacy subscriptions.
+        if (!context.signedIn && supported && !native &&
+            window.location.search?.includes('status=logged-out')) {
+            try {
+                const worker = await navigator.serviceWorker.getRegistration('/challenge/');
+                const subscription = await worker?.pushManager.getSubscription();
+                if (subscription) await subscription.unsubscribe();
+            } catch (_) {}
+        }
         if (plugin) {
             await plugin.addListener('localNotificationActionPerformed', () => { window.location.assign('/challenge/app/dashboard.php'); });
             await syncNative().catch(() => {});
         }
         await refreshSettings();
         report();
-        const installed = native || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-        if (!installed || !supported || storage.get(INTRO_KEY) || !context.signedIn) return;
-        if (await permission() === 'granted') return;
-        // Intro never interrupts another dialog or an onboarding form.
-        const showWhenReady = () => {
-            if (document.querySelector('.modal.active, .podcast-player-overlay:not([hidden])') || document.documentElement.classList.contains('splash-pending')) {
-                setTimeout(showWhenReady, 500); return;
-            }
-            if (!location.pathname.includes('/onboarding/')) open();
-        };
-        setTimeout(showWhenReady, 650);
+
+    }
+
+    const reminderOffer = document.getElementById('dailyReminderOffer');
+    async function showReminderOffer() {
+        if (!reminderOffer || !context.signedIn || !supported || storage.get(INTRO_KEY)) return;
+        reminderOffer.hidden = await permission() === 'granted';
+    }
+    if (reminderOffer) {
+        reminderOffer.querySelector('button').addEventListener('click', () => {
+            storage.set(INTRO_KEY, 'later');
+            reminderOffer.hidden = true;
+        });
+        if (reminderOffer.dataset.moodLogged === 'true') showReminderOffer().catch(() => {});
+        document.addEventListener('kinto:mood-saved', () => showReminderOffer().catch(() => {}));
     }
 
     window.KintoReminders = {enable, disable, test, open, close, report, refreshSettings, syncNative};
-    window.addEventListener('appinstalled', () => { if (supported && context.signedIn && !storage.get(INTRO_KEY)) open(); });
     window.addEventListener('pageshow', () => { if (plugin) syncNative().catch(() => {}); });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) return;

@@ -123,6 +123,7 @@ include __DIR__ . '/../includes/header.php';
         renderSettingsHubRow('/challenge/app/settings/videos.php', 'circle-play', 'Unmasked Culture Productions', $subtitles['videos'] ?? 'Watch productions inside the app');
         renderSettingsHubRow('/challenge/app/settings/podcast.php', 'podcast', 'The Unmasked Podcast', $subtitles['podcast'] ?? 'Listen with the in-app player');
         renderSettingsHubRow('/challenge/app/settings/resources.php', 'life-buoy', 'Mental Health Resources', $subtitles['resources']);
+        renderSettingsHubRow('/challenge/app/settings/suggestion_support.php', 'message-square', 'Help & Feedback', $subtitles['suggestion_support']);
         renderSettingsHubRow('/challenge/app/settings/support.php', 'heart', 'Support Kinto', $subtitles['support']);
     }); ?>
 
@@ -133,7 +134,7 @@ include __DIR__ . '/../includes/header.php';
     <?php endif; ?>
 
     <?php renderSettingsHubSection('Account & Data', function () use ($subtitles) {
-        renderSettingsHubRow('/challenge/app/settings/suggestion_support.php', 'message-square', 'Suggestion and Support', $subtitles['suggestion_support']);
+        renderSettingsHubRow('/challenge/app/settings/safety.php', 'shield', 'Safety & Privacy', 'Blocked members, muted Circles, and sharing');
         renderSettingsHubRow('/challenge/app/settings/account.php', 'shield', 'Account & Data', $subtitles['account'], 'danger');
     }); ?>
 

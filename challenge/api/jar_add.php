@@ -24,11 +24,9 @@ try {
 
     if ($authorId !== $ownerId) {
         try {
-            $author = getCurrentUser();
-            $authorName = trim((string) ($author['first_name'] ?? '') . ' ' . (string) ($author['last_name'] ?? '')) ?: 'Someone';
             sendPushToUser(
                 $ownerId,
-                $authorName . ' added something to your Jar',
+                'Kinto',
                 'A new note is waiting for you.',
                 '/challenge/app/jar.php'
             );

@@ -51,12 +51,14 @@ function shellCacheName(): string {
     $shellAssets = [
         '/challenge/assets/css/style.css',
         '/challenge/assets/css/app-ui.css',
+        '/challenge/assets/vendor/lucide/lucide-1.88.0.min.js',
         '/challenge/assets/js/app.js',
         '/challenge/assets/js/app-ui.js',
         '/challenge/assets/js/reminders.js',
         '/challenge/assets/js/podcast-player.js',
         '/challenge/assets/js/site-shell.js',
         '/challenge/assets/js/water-scene.js',
+        '/challenge/assets/css/jar.css',
         '/challenge/assets/js/jar-scene.js',
         '/challenge/assets/js/jar-page.js',
         '/challenge/assets/js/kinto-avatar.js',
@@ -173,18 +175,61 @@ function normalizeCircleInviteCode(?string $code): string {
 }
 
 /**
- * Validate and remember a circle invite across login, registration, and onboarding.
- *
- * @return array|null Circle details when valid; null when invalid.
+ * Ensure existing Circle records support invite expiration and join approval.
  */
+function circleInviteExpiryReady(): bool {
+    static $ready = null;
+    if ($ready !== null) return $ready;
+
+    try {
+        $columns = [
+            'invite_expires_at' => 'DATETIME NULL',
+            'invite_requires_approval' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        ];
+        $existing = array_column(dbFetchAll("SHOW COLUMNS FROM inner_circles"), 'Field');
+        foreach (array_diff_key($columns, array_flip($existing)) as $column => $definition) {
+            try {
+                dbQuery("ALTER TABLE inner_circles ADD COLUMN $column $definition");
+            } catch (PDOException $error) {
+                if ((int) ($error->errorInfo[1] ?? 0) !== 1060) throw $error;
+            }
+        }
+        return $ready = true;
+    } catch (PDOException $e) {
+        error_log('Could not prepare Circle invitation settings.');
+        return $ready = false;
+    }
+}
+
+/** Caller prepares the invite columns and wraps both writes in a transaction. */
+function insertOwnedCircle(int $userId, string $name, string $description = ''): array {
+    do {
+        $code = generateInviteCode();
+    } while (dbFetchOne('SELECT id FROM inner_circles WHERE invite_code = ?', [$code]));
+    dbQuery(
+        "INSERT INTO inner_circles (name, description, created_by, invite_code, invite_expires_at, created_at)
+         VALUES (?, ?, ?, ?, UTC_TIMESTAMP() + INTERVAL 7 DAY, NOW())",
+        [$name, $description, $userId, $code]
+    );
+    $id = (int) dbLastId();
+    dbQuery(
+        "INSERT INTO inner_circle_members (circle_id, user_id, role, joined_at) VALUES (?, ?, 'owner', NOW())",
+        [$id, $userId]
+    );
+    return [$id, $code];
+}
+
+/** Validate and remember a Circle invite across sign-in and profile setup. */
 function rememberCircleInvite(?string $rawCode): ?array {
     $inviteCode = normalizeCircleInviteCode($rawCode);
     if ($inviteCode === '' || strlen($inviteCode) > 20) {
         return null;
     }
 
+    if (!circleInviteExpiryReady()) return null;
     $circle = dbFetchOne(
-        "SELECT id, name, created_by, invite_code FROM inner_circles WHERE invite_code = ?",
+        "SELECT id, name, created_by, invite_code, invite_requires_approval FROM inner_circles
+         WHERE invite_code = ? AND (invite_expires_at IS NULL OR invite_expires_at > UTC_TIMESTAMP())",
         [$inviteCode]
     );
     if (!$circle) {
@@ -744,11 +789,22 @@ function clearFlash(): void {
 }
 
 /**
- * Get list of common timezones for select dropdown
+ * Private goals shown on Daily and in profile settings
  * @return array
  */
-function getTimezoneList(): array {
+function primaryGoals(): array {
     return [
+        'rhythm' => 'Build a steady routine',
+        'mood' => 'Understand my moods',
+        'reflection' => 'Make time for reflection',
+        'movement' => 'Move more often',
+        'connection' => 'Stay connected with others',
+        'explore' => 'Explore at my own pace',
+    ];
+}
+
+function getTimezoneList(): array {
+    $zones = [
         'America/New_York' => 'Eastern Time (ET)',
         'America/Chicago' => 'Central Time (CT)',
         'America/Denver' => 'Mountain Time (MT)',
@@ -758,11 +814,15 @@ function getTimezoneList(): array {
         'America/Phoenix' => 'Arizona (No DST)',
         'America/Indiana/Indianapolis' => 'Indiana (Eastern)',
         'Europe/London' => 'London (GMT/BST)',
-        'Europe/Paris' => 'Central European Time',
+        'Europe/Paris' => 'Central European Time (Paris)',
         'Asia/Tokyo' => 'Japan Standard Time',
         'Australia/Sydney' => 'Australian Eastern Time',
         'UTC' => 'UTC'
     ];
+    foreach (DateTimeZone::listIdentifiers() as $zone) {
+        $zones[$zone] ??= str_replace('_', ' ', $zone);
+    }
+    return $zones;
 }
 
 /**
@@ -803,15 +863,17 @@ function notifyCircleMembersOfJoin(int $circleId, int $joiningUserId, string $jo
         [$circleId, $joiningUserId]
     );
 
+    require_once __DIR__ . '/safety_service.php';
     $recipientIds = array_map(fn($row) => (int) $row['user_id'], $recipients);
+    $recipientIds = array_values(array_filter($recipientIds, static fn($id) => canNotifyCircleMember($id, $joiningUserId, $circleId)));
     if (empty($recipientIds)) {
         return;
     }
 
     sendPushToUsers(
         $recipientIds,
-        $joiningName . ' joined your circle',
-        $joiningName . ' has joined ' . $circleName . '.',
+        'Kinto',
+        'You have a new Circle update.',
         '/challenge/app/feed.php?circle=' . (int) $circleId
     );
 }

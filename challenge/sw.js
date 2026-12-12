@@ -23,7 +23,7 @@ self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
         const keep = new Set(['challenge-shell-86-7']);
         const keys = await caches.keys();
-        await Promise.all(keys.map((key) => keep.has(key) ? null : caches.delete(key)));
+        await Promise.all(keys.filter((key) => key.startsWith('challenge-shell-') && !keep.has(key)).map((key) => caches.delete(key)));
         await self.clients.claim();
     })());
 });
@@ -41,10 +41,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (request.mode === 'navigate') {
-        event.respondWith(fetch(request).catch(async () => {
-            const cachedDashboard = await caches.match('/challenge/app/dashboard.php');
-            if (cachedDashboard) return cachedDashboard;
-
+        event.respondWith(fetch(request).catch(() => {
             return new Response(
                 '<!doctype html><title>Kinto Offline</title><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui,sans-serif;padding:2rem;line-height:1.5"><h1>You are offline</h1><p>Reconnect to open Kinto and sync your latest activity.</p></body>',
                 { headers: { 'Content-Type': 'text/html; charset=utf-8' } }

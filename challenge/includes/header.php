@@ -20,22 +20,6 @@ if (!headers_sent()) {
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <!-- Google Tag Manager -->
-    <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-NHSZ9V9D');</script>
-    <!-- End Google Tag Manager -->
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-BBEQYLCZDX"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-
-      gtag('config', 'G-BBEQYLCZDX');
-    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="application-name" content="Kinto">
@@ -50,6 +34,9 @@ if (!headers_sent()) {
     <link rel="preload" href="/challenge/assets/fonts/manrope-variable.ttf" as="font" type="font/ttf" crossorigin>
     <link rel="stylesheet" href="<?= h(assetUrl('/challenge/assets/css/style.css')) ?>">
     <link rel="stylesheet" href="<?= h(assetUrl('/challenge/assets/css/app-ui.css')) ?>">
+    <?php if (in_array(basename($_SERVER['PHP_SELF']), ['jar.php', 'jar_history.php'], true)): ?>
+        <link rel="stylesheet" href="<?= h(assetUrl('/challenge/assets/css/jar.css')) ?>">
+    <?php endif; ?>
     <script>
         try {
             if (!sessionStorage.getItem('kintoSplashSeen')) {
@@ -63,7 +50,7 @@ if (!headers_sent()) {
             document.getElementById('app-splash')?.remove();
         }, 4500);
     </script>
-    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+    <script src="<?= h(assetUrl('/challenge/assets/vendor/lucide/lucide-1.88.0.min.js')) ?>"></script>
     <script src="<?= h(assetUrl('/challenge/assets/js/app.js')) ?>" defer></script>
     <script src="<?= h(assetUrl('/challenge/assets/js/app-ui.js')) ?>" defer></script>
     <script src="<?= h(assetUrl('/challenge/assets/js/checklist-widget.js')) ?>" defer></script>
@@ -72,10 +59,6 @@ if (!headers_sent()) {
 </head>
 <body class="kinto-app <?= h($bodyClass) ?> <?= $showBottomNav ? 'has-bottom-nav' : '' ?>" data-kinto-signed-in="<?= $currentUser ? '1' : '0' ?>">
     <?php include __DIR__ . '/reminder_context.php'; ?>
-    <!-- Google Tag Manager (noscript) -->
-    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NHSZ9V9D"
-    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-    <!-- End Google Tag Manager (noscript) -->
     <div class="app-splash" id="app-splash" role="status" aria-label="Loading Kinto">
         <canvas class="app-splash__water" id="app-splash-water" aria-hidden="true"></canvas>
         <div class="app-splash__brand">
@@ -100,6 +83,10 @@ if (!headers_sent()) {
             <strong class="streak-count"><?= (int) $streakStatus['current_streak'] ?></strong>
             <span>day streak</span>
         </a>
+        <?php elseif (basename($_SERVER['PHP_SELF']) === 'jar.php'): ?>
+        <a class="jar-history-open" href="/challenge/app/jar_history.php"><i data-lucide="history" aria-hidden="true"></i>History</a>
+        <?php elseif (basename($_SERVER['PHP_SELF']) === 'jar_history.php'): ?>
+        <a class="jar-history-open" href="/challenge/app/jar.php"><i data-lucide="chevron-left" aria-hidden="true"></i>Your Jar</a>
         <?php else: ?>
         <a href="/challenge/app/settings/notifications.php" class="mobile-header__settings" aria-label="Reminder settings">
             <i data-lucide="bell"></i>

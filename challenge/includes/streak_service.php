@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/xp_service.php';
+require_once __DIR__ . '/streak_pause.php';
 
 // Configuration (legacy global fallback; per-user challenge_mode takes precedence)
 define('DAILY_COMPLETION_MODE', 'all_required');
@@ -120,6 +121,7 @@ function isDayComplete(int $userId, string $userDate): bool {
  * @return bool
  */
 function canRecordCompletionForDate(int $userId, string $userDate): bool {
+    if (isStreakPausedOn($userId, $userDate)) return false;
     $streak = dbFetchOne(
         "SELECT current_streak, last_completed_date, freeze_used_on_date FROM user_streaks WHERE user_id = ?",
         [$userId]
@@ -136,18 +138,9 @@ function canRecordCompletionForDate(int $userId, string $userDate): bool {
         return false;
     }
 
-    $diffDays = (int) $completedDate->diff($lastDate)->days;
-    if ($diffDays <= 1) {
-        return true;
-    }
-
-    if ($diffDays === 2) {
-        $missedDate = (clone $lastDate)->modify('+1 day')->format('Y-m-d');
-        return !empty($streak['freeze_used_on_date'])
-            && $streak['freeze_used_on_date'] === $missedDate;
-    }
-
-    return false;
+    $gap = getStreakGap($userId, $streak['last_completed_date'], $userDate);
+    return $gap['count'] === 0
+        || ($gap['count'] === 1 && $streak['freeze_used_on_date'] === $gap['first']);
 }
 
 /**
@@ -197,6 +190,7 @@ function evaluateAndCompleteDay(int $userId, string $userDate): bool {
  * @param string $completedUserDate
  */
 function updateStreakIfNeeded(int $userId, string $completedUserDate): void {
+    if (isStreakPausedOn($userId, $completedUserDate)) return;
     $pdo = getDbConnection();
     $pdo->beginTransaction();
     
@@ -234,47 +228,18 @@ function updateStreakIfNeeded(int $userId, string $completedUserDate): void {
             $newStreak = 1;
             $isFirstDay = true;
         } else {
-            // Calculate days difference
-            $lastDate = new DateTime($lastCompletedDate);
-            $completedDate = new DateTime($completedUserDate);
-            $diffDays = (int) $completedDate->diff($lastDate)->days;
-            
-            // Determine direction (should be positive for consecutive days)
-            if ($completedDate < $lastDate) {
-                // Completing a past date - don't allow
+            if ($completedUserDate <= $lastCompletedDate) {
                 $pdo->commit();
                 return;
             }
-            
-            if ($diffDays === 0) {
-                // Same day - no change needed
-                $pdo->commit();
-                return;
-            } elseif ($diffDays === 1) {
-                // Consecutive day - increment streak
-                $newStreak = $currentStreak + 1;
-            } elseif ($diffDays === 2) {
-                // Missed exactly one day. Only treat as covered if the user
-                // already explicitly used a streak repair for that missed date
-                // via /api/streak_action.php (which sets freeze_used_on_date).
-                // NEVER silently consume a repair here.
-                $missedDate = (clone $lastDate)->modify('+1 day')->format('Y-m-d');
-                $freezeUsedOn = $streak['freeze_used_on_date'] ?? null;
 
-                if ($freezeUsedOn !== null && $freezeUsedOn === $missedDate) {
-                    // Explicit repair was recorded for the missed day -> continue streak
-                    $newStreak = $currentStreak + 1;
-                } else {
-                    // No explicit repair -> do not silently reset or restart.
-                    // The user must choose repair or restart first.
-                    $pdo->commit();
-                    return;
-                }
-            } else {
-                // More than one day missed -> the user must restart first.
+            $gap = getStreakGap($userId, $lastCompletedDate, $completedUserDate);
+            if ($gap['count'] > 0 &&
+                ($gap['count'] !== 1 || $streak['freeze_used_on_date'] !== $gap['first'])) {
                 $pdo->commit();
                 return;
             }
+            $newStreak = $currentStreak + 1;
         }
         
         // Update longest streak if necessary
@@ -333,7 +298,9 @@ function postMilestoneCelebration(int $userId, int $previousStreak, int $newStre
         }
 
         ensureXpTablesAndColumns();
-        $user = dbFetchOne("SELECT first_name, challenge_mode FROM users WHERE id = ?", [$userId]);
+        $sharing = dbFetchOne("SHOW COLUMNS FROM users LIKE 'share_circle_progress'");
+        if (!$sharing) return;
+        $user = dbFetchOne("SELECT first_name, challenge_mode FROM users WHERE id = ? AND share_circle_progress = 1", [$userId]);
         if (!$user) return;
 
         $mode = normalizeChallengeMode($user['challenge_mode'] ?? 'intermediate');
@@ -459,6 +426,10 @@ function expireStreakIfNeeded(int $userId, ?DateTimeImmutable $utcNow = null): a
     $userDate = computeUserDate($timezone, $utcNow);
     $mode = getUserChallengeMode($userId);
 
+    if (isStreakPausedOn($userId, $userDate)) {
+        return getStreakStatus($userId, false);
+    }
+
     // Easy mode: yesterday remains open until 1:00 AM local time. Do not mark
     // it missed while the user can still legitimately complete it.
     // Intermediate: no grace — expire immediately after local midnight.
@@ -492,7 +463,7 @@ function expireStreakIfNeeded(int $userId, ?DateTimeImmutable $utcNow = null): a
 
         $lastDate = new DateTime($streak['last_completed_date']);
         $today = new DateTime($userDate);
-        $diffDays = (int) $today->diff($lastDate)->days;
+        $diffDays = getStreakGap($userId, $streak['last_completed_date'], $userDate)['count'] + 1;
         $currentStreak = (int) ($streak['current_streak'] ?? 0);
 
         if ($today < $lastDate || $diffDays <= 1 || $currentStreak <= 0) {
@@ -588,20 +559,23 @@ function getStreakStatus(int $userId, bool $runExpiry = true, ?string $requested
     $lastCompletedDate = $streak['last_completed_date'] ?? null;
     $freezeUsedOn = $streak['freeze_used_on_date'] ?? null;
 
+    $paused = isStreakPausedOn($userId, $userDate);
+
     // During Easy grace, yesterday is still completable — do not surface
     // lost / repair / restart prompts until after 1:00 AM.
-    if (!$inGracePeriod) {
+    if (!$inGracePeriod && !$paused) {
         if ($streak && $lastCompletedDate) {
             $lastDate = new DateTime($lastCompletedDate);
             $today = new DateTime($userDate);
-            $diffDays = (int) $today->diff($lastDate)->days;
+            $gap = getStreakGap($userId, $lastCompletedDate, $userDate);
+            $diffDays = $gap['count'] + 1;
 
             // Check if streak is broken (missed at least one day).
             // NOTE: we no longer require current_streak > 0 here — checkStreakContinuity()
             // may have already zeroed it in the DB, but the user still needs to be told
             // their streak is gone and be prompted to repair/restart.
             if ($diffDays >= 2 && !$todayCompletion) {
-                $missedDate = (clone $lastDate)->modify('+1 day')->format('Y-m-d');
+                $missedDate = $gap['first'];
                 $missedDateRepaired = ($diffDays === 2 && $freezeUsedOn === $missedDate);
 
                 if (!$missedDateRepaired) {
@@ -619,7 +593,7 @@ function getStreakStatus(int $userId, bool $runExpiry = true, ?string $requested
             if ($diffDays === 1 && !$todayCompletion && $totalHoursRemaining <= 2) {
                 $streakAtRisk = true;
             } elseif ($diffDays > 1 && !$todayCompletion) {
-                $missedDateForRisk = (clone $lastDate)->modify('+1 day')->format('Y-m-d');
+                $missedDateForRisk = $gap['first'];
                 $missedDateRepairedForRisk = ($diffDays === 2 && $freezeUsedOn === $missedDateForRisk);
                 if ($diffDays === 2 && $missedDateRepairedForRisk && $totalHoursRemaining <= 2) {
                     $streakAtRisk = true;
@@ -650,7 +624,7 @@ function getStreakStatus(int $userId, bool $runExpiry = true, ?string $requested
                 }
             }
         }
-    } elseif ($streak && $lastCompletedDate) {
+    } elseif (!$paused && $streak && $lastCompletedDate) {
         // Still compute days gap for status metadata, but keep UI flags clear.
         $lastDate = new DateTime($lastCompletedDate);
         $today = new DateTime($userDate);
@@ -663,13 +637,14 @@ function getStreakStatus(int $userId, bool $runExpiry = true, ?string $requested
     $totalPoints = (int) ($user['total_calm_points'] ?? 0);
     $isFullDay = $completedItems >= $requiredItems;
     $dayCounts = (bool) $todayCompletion
-        || ($mode === 'easy' ? $completedItems >= 1 : $isFullDay);
+        || (!$paused && ($mode === 'easy' ? $completedItems >= 1 : $isFullDay));
 
     return [
         'current_streak' => $currentStreakVal,
         'longest_streak' => (int) ($streak['longest_streak'] ?? 0),
         'last_completed_date' => $lastCompletedDate,
         'is_today_completed' => (bool) $todayCompletion,
+        'streak_paused' => $paused,
         'items_completed' => $completedItems,
         'items_required' => $requiredItems,
         'is_full_checklist' => $isFullDay,

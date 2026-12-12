@@ -30,33 +30,15 @@ if (strlen($name) > 100) {
 }
 
 $userId = getCurrentUserId();
-$inviteCode = generateInviteCode();
-
-// Ensure unique invite code
-while (dbFetchOne("SELECT id FROM inner_circles WHERE invite_code = ?", [$inviteCode])) {
-    $inviteCode = generateInviteCode();
+if (!circleInviteExpiryReady()) {
+    jsonResponse(['success' => false, 'error' => 'Circle creation is temporarily unavailable.'], 503);
 }
 
 $pdo = getDbConnection();
 $pdo->beginTransaction();
 
 try {
-    // Create circle
-    dbQuery(
-        "INSERT INTO inner_circles (name, description, created_by, invite_code, created_at) 
-         VALUES (?, ?, ?, ?, NOW())",
-        [$name, $description, $userId, $inviteCode]
-    );
-    
-    $circleId = dbLastId();
-    
-    // Add creator as owner
-    dbQuery(
-        "INSERT INTO inner_circle_members (circle_id, user_id, role, joined_at) 
-         VALUES (?, ?, 'owner', NOW())",
-        [$circleId, $userId]
-    );
-    
+    [$circleId, $inviteCode] = insertOwnedCircle($userId, $name, $description);
     $pdo->commit();
     
     jsonResponse([

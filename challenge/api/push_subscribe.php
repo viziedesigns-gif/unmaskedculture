@@ -25,6 +25,14 @@ try {
         $input,
         substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255)
     );
+    // The browser cookie lets a server-side sign-out revoke just this subscription.
+    setcookie('kinto_push_device', hash('sha256', trim($input['endpoint'])), [
+        'expires' => time() + 31536000,
+        'path' => '/challenge',
+        'secure' => true,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
     ensureRetentionColumns();
     syncPushSubscriptionPrefs($userId);
     jsonResponse([

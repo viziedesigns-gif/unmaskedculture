@@ -21,6 +21,9 @@
         `profile_prompt_key` VARCHAR(50) DEFAULT NULL,
         `profile_prompt_answer` TEXT DEFAULT NULL,
         `profile_visible` TINYINT(1) NOT NULL DEFAULT 0,
+        `share_circle_progress` TINYINT(1) NOT NULL DEFAULT 0,
+        `profile_tone` VARCHAR(16) DEFAULT NULL,
+        `primary_goal` VARCHAR(32) DEFAULT NULL,
         `profile_banner_x` TINYINT UNSIGNED NOT NULL DEFAULT 50,
         `profile_banner_y` TINYINT UNSIGNED NOT NULL DEFAULT 50,
         `profile_banner_zoom` DECIMAL(4,2) NOT NULL DEFAULT 1.00,
@@ -125,6 +128,13 @@
     -- --------------------------------------------------------
     -- Table: user_daily_completion
     -- --------------------------------------------------------
+    CREATE TABLE IF NOT EXISTS `user_streak_pause_days` (
+        `user_id` INT UNSIGNED NOT NULL,
+        `user_date` DATE NOT NULL,
+        PRIMARY KEY (`user_id`, `user_date`),
+        CONSTRAINT fk_streak_pause_user FOREIGN KEY (`user_id`) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB;
+
     CREATE TABLE IF NOT EXISTS `user_daily_completion` (
         `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
         `user_id` INT UNSIGNED NOT NULL,
@@ -217,6 +227,8 @@
         `description` TEXT,
         `created_by` INT UNSIGNED NOT NULL,
         `invite_code` VARCHAR(20) NOT NULL,
+        `invite_expires_at` DATETIME DEFAULT NULL,
+        `invite_requires_approval` TINYINT(1) NOT NULL DEFAULT 0,
         `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (`id`),
         UNIQUE KEY `invite_code_unique` (`invite_code`),

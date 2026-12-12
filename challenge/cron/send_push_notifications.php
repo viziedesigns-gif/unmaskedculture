@@ -123,6 +123,7 @@ do {
             ? (clone $localNow)->modify('-1 day')->format('Y-m-d')
             : $localNow->format('Y-m-d');
 
+        if (isStreakPausedOn($uid, $userDate)) continue;
         $subs = dbFetchOne("SELECT COUNT(*) AS c FROM push_subscriptions WHERE user_id = ?", [$uid]);
         if ((int) ($subs['c'] ?? 0) < 1) {
             continue;

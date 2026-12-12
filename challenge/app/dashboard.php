@@ -137,13 +137,31 @@ include __DIR__ . '/../includes/header.php';
 <div class="dashboard">
     <header class="daily-welcome">
         <div>
-            <p class="eyebrow">A little space for you</p>
+            <p class="eyebrow"><?= h(primaryGoals()[$user['primary_goal'] ?? ''] ?? 'A little space for you') ?></p>
             <h1><?= !empty($user['first_name']) ? 'Hello, ' . h($user['first_name']) . '.' : 'Make today yours.' ?></h1>
         </div>
         <span class="daily-date"><?= h(formatDate($streakStatus['user_date'], 'D')) ?><br><?= h(formatDate($streakStatus['user_date'], 'M j')) ?></span>
     </header>
+    <div class="daily-check-in">
+        <div><h2><?= $moodEntry ? 'Your mood is logged' : 'How are you feeling?' ?></h2>
+            <a href="/challenge/app/journal_history.php" <?= $journalInApp ? '' : 'hidden' ?>>Journal history</a>
+        </div>
+        <button class="btn btn-primary" type="button" onclick="showMoodModal()" id="dailyMoodAction"><?= $moodEntry ? 'Edit check-in' : 'Check in' ?></button>
+    </div>
+    <aside class="daily-reminder-offer" id="dailyReminderOffer" data-mood-logged="<?= $moodEntry && !$viewingYesterday ? 'true' : 'false' ?>" hidden>
+        <a href="/challenge/app/settings/notifications.php#reminderSchedule">Set a daily reminder</a>
+        <button class="btn btn-sm btn-secondary" type="button">Maybe later</button>
+    </aside>
+    <?php if (!empty($_SESSION['pending_invite_code'])): ?>
+        <a class="btn btn-secondary daily-invite" href="/challenge/app/join.php?code=<?= h(rawurlencode($_SESSION['pending_invite_code'])) ?>">
+            Review invitation to <?= h($_SESSION['pending_circle_name'] ?? 'your Circle') ?>
+        </a>
+    <?php endif; ?>
     <?php include __DIR__ . '/../includes/daily_focus.php'; ?>
 
+    <?php if ($streakStatus['streak_paused']): ?>
+        <p class="alert">Your streak is paused. <a href="/challenge/app/streaks.php">Manage your break</a></p>
+    <?php endif; ?>
     <?php if ($streakStatus['streak_at_risk'] && !$streakStatus['is_today_completed']): ?>
         <div class="alert alert-warning streak-warning">
             <i data-lucide="alert-triangle" class="warning-icon"></i>
@@ -167,7 +185,7 @@ include __DIR__ . '/../includes/header.php';
         $streakStatus['streak_broken']
         || $streakStatus['streak_lost']
         || !empty($streakStatus['never_started'])
-    ) && !$streakStatus['is_today_completed'];
+    ) && !$streakStatus['is_today_completed'] && empty($streakStatus['never_started']);
     ?>
     <?php if ($showBrokenBanner): ?>
         <div class="streak-broken-banner" role="alert">
@@ -190,7 +208,7 @@ include __DIR__ . '/../includes/header.php';
                         Restart to set today as Day 1, or <?= $challengeMode === 'easy' ? 'check at least one item' : 'complete all ' . $streakStatus['items_required'] . ' items' ?> below.
                     </p>
                 <?php else: ?>
-                    <h3 class="streak-broken-banner__title">Your streak is lost</h3>
+                    <h3 class="streak-broken-banner__title">Welcome back</h3>
                     <p class="streak-broken-banner__message">
                         You missed <?= $streakStatus['days_missed'] ?> day<?= $streakStatus['days_missed'] > 1 ? 's' : '' ?>
                         and your streak has reset.
@@ -261,7 +279,7 @@ include __DIR__ . '/../includes/header.php';
         <?php endif; ?>
         
         <!-- Countdown to the selected checklist deadline -->
-        <div class="midnight-countdown" id="midnightCountdown">
+        <div class="midnight-countdown" id="midnightCountdown" <?= $streakStatus['streak_paused'] ? 'hidden' : '' ?>>
             <i data-lucide="clock"></i>
             <span id="countdownText">
                 <?= sprintf('%02d:%02d:%02d', 
@@ -359,18 +377,15 @@ include __DIR__ . '/../includes/header.php';
                         </div>
                     </div>
                 <?php else: ?>
-                    <!-- Regular Checkbox Item -->
-                    <div class="checklist-item <?= $item['completed'] ? 'completed' : '' ?>" 
-                         data-item-id="<?= $item['id'] ?>"
-                         onclick="toggleItem(<?= $item['id'] ?>, <?= $item['completed'] ? 'false' : 'true' ?>)">
-                        <div class="item-icon"><i data-lucide="<?= $itemIcons[$item['icon']] ?? 'check' ?>"></i></div>
-                        <div class="item-content">
-                            <span class="item-name"><?= h($item['name']) ?></span>
-                        </div>
-                        <div class="item-check <?= $item['completed'] ? 'checked' : '' ?>">
+                    <label class="checklist-item checklist-checkbox <?= $item['completed'] ? 'completed' : '' ?>" data-item-id="<?= (int) $item['id'] ?>">
+                        <input type="checkbox" class="checklist-checkbox__input" <?= $item['completed'] ? 'checked' : '' ?>
+                               onchange="toggleItem(<?= (int) $item['id'] ?>, this)">
+                        <span class="item-icon" aria-hidden="true"><i data-lucide="<?= $itemIcons[$item['icon']] ?? 'check' ?>"></i></span>
+                        <span class="item-content"><span class="item-name"><?= h($item['name']) ?></span></span>
+                        <span class="item-check <?= $item['completed'] ? 'checked' : '' ?>" aria-hidden="true">
                             <?php if ($item['completed']): ?><i data-lucide="check"></i><?php endif; ?>
-                        </div>
-                    </div>
+                        </span>
+                    </label>
                 <?php endif; ?>
             <?php endforeach; ?>
         </div>
@@ -438,11 +453,11 @@ include __DIR__ . '/../includes/header.php';
 </div>
 
 <!-- Mood Modal -->
-<div id="moodModal" class="modal">
+<dialog id="moodModal" class="modal mood-dialog" aria-labelledby="moodModalTitle">
     <div class="modal-content">
         <div class="modal-header">
-            <h3>How are you feeling today?</h3>
-            <button type="button" class="modal-close" onclick="closeModal('moodModal')">&times;</button>
+            <h3 id="moodModalTitle">How are you feeling today?</h3>
+            <button type="button" class="modal-close" onclick="document.getElementById('moodModal').close()" aria-label="Close mood check-in">&times;</button>
         </div>
         <div class="modal-body">
             <div class="mood-slider-container">
@@ -454,7 +469,8 @@ include __DIR__ . '/../includes/header.php';
                            name="mood" 
                            min="1" 
                            max="10" 
-                           value="5" 
+                           value="<?= (int) ($moodEntry['mood_level'] ?? 5) ?>"
+                           aria-label="Mood from 1 to 10" autofocus
                            class="mood-slider"
                            oninput="updateMoodDisplay(this.value)">
                     <div class="mood-slider-labels">
@@ -480,7 +496,7 @@ include __DIR__ . '/../includes/header.php';
                 <button type="button" class="btn btn-secondary btn-block" id="openJournalFullscreenBtn" onclick="openJournalFullscreen()">
                     <i data-lucide="maximize-2"></i> Write full-screen
                 </button>
-                <textarea id="moodNotes" rows="3" class="form-textarea" placeholder="Tap Write full-screen to draft your entry..." <?= $journalInApp ? 'required' : '' ?> readonly onclick="openJournalFullscreen()"></textarea>
+                <textarea id="moodNotes" rows="3" class="form-textarea" placeholder="Tap Write full-screen to draft your entry..." readonly onclick="openJournalFullscreen()"><?= h($moodEntry['notes'] ?? '') ?></textarea>
             </div>
             <?php if (!$journalInApp): ?>
                 <div class="external-journal-note">
@@ -490,29 +506,28 @@ include __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </div>
         <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" onclick="closeModal('moodModal')">Cancel</button>
-            <button type="button" class="btn btn-primary" onclick="<?= $journalInApp ? 'advanceMoodToJournal()' : 'submitMood()' ?>">
-                <?= $journalInApp ? 'Next: Journal' : 'Save Mood' ?>
-            </button>
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('moodModal').close()">Cancel</button>
+            <?php if ($journalInApp): ?><button type="button" class="btn btn-secondary" onclick="openJournalFullscreen()">Add a note</button><?php endif; ?>
+            <button type="button" class="btn btn-primary" id="saveDailyMood" onclick="submitMood()">Save mood</button>
         </div>
     </div>
-</div>
+</dialog>
 
 <!-- Full-screen journal composer (dashboard mood modal) -->
-<div id="journalFullscreen" class="journal-fullscreen" role="dialog" aria-modal="true" aria-labelledby="journalFullscreenTitle" hidden>
+<dialog id="journalFullscreen" class="journal-fullscreen" aria-labelledby="journalFullscreenTitle">
     <div class="journal-fullscreen__bar">
         <button type="button" class="btn btn-secondary btn-sm" onclick="closeJournalFullscreen()">Back</button>
         <span id="journalFullscreenTitle">Journal entry</span>
         <button type="button" class="btn btn-primary btn-sm" onclick="saveJournalFullscreen()">Save Entry</button>
     </div>
     <textarea id="journalFullscreenInput" class="journal-fullscreen__textarea" aria-label="Journal entry" placeholder="Write about your day, thoughts, gratitude, or anything you'd like to reflect on..."></textarea>
-</div>
+</dialog>
 
 <!-- Day Complete Celebration -->
-<div id="celebrationOverlay" class="celebration-overlay" style="display: none;">
+<dialog id="celebrationOverlay" class="celebration-overlay" aria-labelledby="celebrationTitle">
     <div class="celebration-content">
         <div class="celebration-icon"><i data-lucide="party-popper"></i></div>
-        <h2>Day Complete!</h2>
+        <h2 id="celebrationTitle">Day complete!</h2>
         <p id="celebrationCopy"><?= $challengeMode === 'easy'
             ? 'Today counts — you showed up. Keep building your path.'
             : 'You\'ve completed all ' . (int) $streakStatus['items_required'] . ' required items today!' ?></p>
@@ -521,111 +536,9 @@ include __DIR__ . '/../includes/header.php';
             <span class="streak-number" id="newStreakNumber"></span>
             <span class="streak-text">Day Streak</span>
         </div>
-        <button type="button" class="btn btn-primary" onclick="closeCelebration()">Awesome!</button>
+        <form method="dialog"><button class="btn btn-primary" autofocus>Continue</button></form>
     </div>
-</div>
-
-<?php
-// Show the streak break modal whenever the user is in a broken / lost / never-started
-// state. We no longer suppress it per-session on the dashboard so the user can't
-// scroll past the warning without acting on it (repair or restart).
-$showStreakBreakModal = (
-    $streakStatus['streak_broken']
-    || $streakStatus['streak_lost']
-    || !empty($streakStatus['never_started'])
-) && !$streakStatus['is_today_completed'];
-?>
-
-<?php if ($showStreakBreakModal): ?>
-<!-- Streak Break Modal -->
-<div id="streakBreakModal" class="modal streak-break-modal active">
-    <div class="modal-content">
-        <div class="modal-body streak-break-content">
-            <div class="streak-break-icon">
-                <i data-lucide="alert-triangle"></i>
-            </div>
-
-            <?php if ($streakStatus['can_repair']): ?>
-                <!-- Can use streak repair -->
-                <h2>Streak at Risk!</h2>
-                <p class="streak-break-message">
-                    You missed your daily check-in on <strong><?= formatDate($streakStatus['missed_date'], 'l, F j') ?></strong>.
-                </p>
-                <div class="streak-break-info">
-                    <div class="info-row">
-                        <span class="info-label">Current Streak</span>
-                        <span class="info-value"><?= $streakStatus['current_streak'] ?> days</span>
-                    </div>
-                    <div class="info-row">
-                        <span class="info-label">Streak Repairs Available</span>
-                        <span class="info-value"><?= $streakStatus['streak_repairs'] ?></span>
-                    </div>
-                </div>
-                <p class="streak-break-hint">Use a streak repair to save your progress and continue your 77-day challenge!</p>
-                <div class="streak-break-actions">
-                    <form action="/challenge/api/streak_action.php" method="POST" class="streak-action-form">
-                        <input type="hidden" name="action" value="repair">
-                        <button type="submit" class="btn btn-primary btn-lg">
-                            <i data-lucide="shield"></i> Use Streak Repair (<?= $streakStatus['streak_repairs'] ?> left)
-                        </button>
-                    </form>
-                    <button type="button" class="btn btn-secondary btn-lg" onclick="openRestartModeModal()">
-                        <i data-lucide="refresh-cw"></i> Restart Challenge Instead
-                    </button>
-                </div>
-            <?php elseif (!empty($streakStatus['never_started'])): ?>
-                <!-- Account is stale and user has never completed a day -->
-                <h2>Your Challenge Hasn't Started</h2>
-                <p class="streak-break-message">
-                    It's been <strong><?= $streakStatus['days_missed'] ?> day<?= $streakStatus['days_missed'] === 1 ? '' : 's' ?></strong> since you signed up and you haven't completed a day yet.
-                </p>
-                <div class="streak-break-info lost">
-                    <div class="info-row">
-                        <span class="info-label">Current Streak</span>
-                        <span class="info-value">0 days</span>
-                    </div>
-                    <div class="info-row">
-                        <span class="info-label">Streak Repairs</span>
-                        <span class="info-value"><?= $streakStatus['streak_repairs'] ?></span>
-                    </div>
-                </div>
-                <p class="streak-break-hint">Restart to set today as Day 1, or <?= $challengeMode === 'easy' ? 'check at least one item' : 'complete all ' . (int) $streakStatus['items_required'] . ' items' ?> below to begin.</p>
-                <div class="streak-break-actions">
-                    <button type="button" class="btn btn-primary btn-lg" onclick="openRestartModeModal()">
-                        <i data-lucide="refresh-cw"></i> Start Fresh (Day 1)
-                    </button>
-                    <button type="button" class="btn btn-secondary btn-lg" onclick="closeStreakBreakModal()">
-                        I'll Complete Today Instead
-                    </button>
-                </div>
-            <?php else: ?>
-                <!-- Streak lost, no repairs available -->
-                <h2>Streak Lost</h2>
-                <p class="streak-break-message">
-                    You missed <?= $streakStatus['days_missed'] ?> day<?= $streakStatus['days_missed'] > 1 ? 's' : '' ?>
-                    <?php if ($streakStatus['streak_repairs'] <= 0): ?>
-                        and have no streak repairs remaining.
-                    <?php else: ?>
-                        &mdash; too many to repair.
-                    <?php endif; ?>
-                </p>
-                <div class="streak-break-info lost">
-                    <div class="info-row">
-                        <span class="info-label">Previous Streak</span>
-                        <span class="info-value"><?= $streakStatus['current_streak'] ?> days</span>
-                    </div>
-                </div>
-                <p class="streak-break-hint">Don't worry &mdash; every day is a chance to start fresh!</p>
-                <div class="streak-break-actions">
-                    <button type="button" class="btn btn-primary btn-lg" onclick="openRestartModeModal()">
-                        <i data-lucide="refresh-cw"></i> Restart My Challenge
-                    </button>
-                </div>
-            <?php endif; ?>
-        </div>
-    </div>
-</div>
-<?php endif; ?>
+</dialog>
 
 <!-- Restart with mode selection -->
 <div id="restartModeModal" class="modal">
@@ -672,11 +585,6 @@ const CHALLENGE_MODE = <?= json_encode($challengeMode) ?>;
 const DEADLINE_LABEL = <?= json_encode($streakStatus['deadline_label'] ?? ($challengeMode === 'easy' ? '1:00 AM' : 'midnight')) ?>;
 const ITEMS_REQUIRED = <?= (int) $itemsRequired ?>;
 
-function closeStreakBreakModal() {
-    var m = document.getElementById('streakBreakModal');
-    if (m) { m.classList.remove('active'); m.style.display = 'none'; }
-}
-
 function openRestartModeModal(preselect) {
     const modal = document.getElementById('restartModeModal');
     if (!modal) return;
@@ -685,7 +593,6 @@ function openRestartModeModal(preselect) {
     if (preselect === 'easy' && easy) easy.checked = true;
     else if (preselect === 'intermediate' && mid) mid.checked = true;
     modal.classList.add('active');
-    closeStreakBreakModal();
     if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
@@ -837,7 +744,14 @@ async function submitWorkout() {
 }
 
 // Toggle regular checklist item
-async function toggleItem(itemId, checked) {
+async function toggleItem(itemId, input) {
+    const checked = input.checked;
+    const item = input.closest('.checklist-item');
+    if (item.getAttribute('aria-busy') === 'true') {
+        input.checked = !checked;
+        return;
+    }
+    item.setAttribute('aria-busy', 'true');
     try {
         const response = await fetch('/challenge/api/toggle_item.php', {
             method: 'POST',
@@ -852,13 +766,45 @@ async function toggleItem(itemId, checked) {
         
         if (data.success) {
             updateUI(data);
+            if (checked && !document.getElementById('celebrationOverlay').open) showChecklistUndo(itemId, input);
         } else {
+            input.checked = item.classList.contains('completed');
             showFlash('error', data.error || 'Failed to update item');
         }
     } catch (error) {
         console.error('Error:', error);
+        input.checked = item.classList.contains('completed');
         showFlash('error', 'Failed to update item');
+    } finally {
+        item.removeAttribute('aria-busy');
     }
+}
+
+function showChecklistUndo(itemId, input) {
+    document.querySelector('.kinto-toast')?.remove();
+    const toast = document.createElement('div');
+    toast.className = 'kinto-toast checklist-undo';
+    const status = document.createElement('span');
+    status.setAttribute('role', 'status');
+    status.textContent = 'Task checked';
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.textContent = 'Undo';
+    undo.addEventListener('click', () => {
+        input.checked = false;
+        input.focus({preventScroll: true});
+        toast.remove();
+        toggleItem(itemId, input);
+    });
+    toast.append(status, undo);
+    document.body.appendChild(toast);
+    setTimeout(() => {
+        if (toast.contains(document.activeElement)) {
+            toast.addEventListener('focusout', () => toast.remove(), {once: true});
+        } else {
+            toast.remove();
+        }
+    }, 12000);
 }
 
 // Log water intake
@@ -903,17 +849,22 @@ function submitWater() {
 
 // Show mood modal
 function showMoodModal() {
-    document.getElementById('moodModal').classList.add('active');
+    const dialog = document.getElementById('moodModal');
+    if (!dialog.open) {
+        const trigger = document.activeElement;
+        dialog.addEventListener('close', () => {
+            const fallback = document.getElementById('dailyMoodAction');
+            (trigger instanceof HTMLElement && trigger !== document.body ? trigger : fallback)?.focus({preventScroll: true});
+        }, {once: true});
+        dialog.showModal();
+    }
     const slider = document.getElementById('moodSlider');
     if (slider) {
         updateMoodDisplay(slider.value);
+        requestAnimationFrame(() => {
+            if (dialog.open) slider.focus({preventScroll: true});
+        });
     }
-}
-
-function advanceMoodToJournal() {
-    // Mood is intentionally chosen first; the selected slider value remains
-    // in the modal while the journal composer takes over the second step.
-    openJournalFullscreen();
 }
 
 let journalFullscreenReturnFocus = null;
@@ -925,7 +876,7 @@ function openJournalFullscreen() {
     if (!source || !overlay || !input) return;
     journalFullscreenReturnFocus = document.activeElement;
     input.value = source.value || '';
-    overlay.hidden = false;
+    if (!overlay.open) overlay.showModal();
     document.body.classList.add('journal-fullscreen-open');
     setTimeout(() => input.focus(), 50);
 }
@@ -935,7 +886,7 @@ function closeJournalFullscreen() {
     const overlay = document.getElementById('journalFullscreen');
     const input = document.getElementById('journalFullscreenInput');
     if (source && input) source.value = input.value;
-    if (overlay) overlay.hidden = true;
+    if (overlay?.open) overlay.close();
     document.body.classList.remove('journal-fullscreen-open');
     if (journalFullscreenReturnFocus instanceof HTMLElement) {
         journalFullscreenReturnFocus.focus();
@@ -952,7 +903,7 @@ function saveJournalFullscreen() {
 
 document.addEventListener('keydown', function(event) {
     const overlay = document.getElementById('journalFullscreen');
-    if (!overlay || overlay.hidden) return;
+    if (!overlay?.open) return;
     if (event.key === 'Escape') {
         event.preventDefault();
         closeJournalFullscreen();
@@ -977,7 +928,7 @@ async function submitMood() {
     const moodSlider = document.getElementById('moodSlider');
     const notesField = document.getElementById('moodNotes');
     const fullscreenInput = document.getElementById('journalFullscreenInput');
-    if (notesField && fullscreenInput && !document.getElementById('journalFullscreen')?.hidden) {
+    if (notesField && fullscreenInput && document.getElementById('journalFullscreen')?.open) {
         notesField.value = fullscreenInput.value;
         closeJournalFullscreen();
     }
@@ -985,12 +936,11 @@ async function submitMood() {
     
     const moodLevel = parseInt(moodSlider.value);
 
-    if (JOURNAL_IN_APP && !notes) {
-        showFlash('error', 'Please write a journal entry before submitting.');
-        openJournalFullscreen();
-        return;
-    }
-    
+    if (submitMood.pending) return;
+    submitMood.pending = true;
+    const button = document.getElementById('saveDailyMood');
+    button.disabled = true;
+    button.textContent = 'Saving…';
     try {
         const response = await fetch('/challenge/api/mood_entry.php', {
             method: 'POST',
@@ -1009,7 +959,12 @@ async function submitMood() {
         const data = await response.json();
         
         if (data.success) {
-            closeModal('moodModal');
+            document.getElementById('moodModal').close();
+            const action = document.getElementById('dailyMoodAction');
+            action.textContent = 'Edit check-in';
+            action.closest('.daily-check-in').querySelector('h2').textContent = 'Your mood is logged';
+            action.focus({preventScroll: true});
+            document.dispatchEvent(new Event('kinto:mood-saved'));
             const item = document.querySelector('.mood-item');
             if (item) {
                 item.classList.add('completed');
@@ -1025,7 +980,7 @@ async function submitMood() {
                     content.appendChild(summary);
                 }
                 summary.textContent = moodLevel + '/10 · ' + moodLabels[moodLevel];
-                lucide.createIcons();
+                if (typeof lucide !== 'undefined') lucide.createIcons();
             }
             updateUI(data);
         } else {
@@ -1033,13 +988,19 @@ async function submitMood() {
         }
     } catch (error) {
         console.error('Error:', error);
-        showFlash('error', 'Failed to save mood');
+        showFlash('error', 'Could not save your mood. Try again when connected.');
+    } finally {
+        submitMood.pending = false;
+        button.disabled = false;
+        button.textContent = 'Save mood';
     }
 }
 
 // Close modal
 function closeModal(modalId) {
-    document.getElementById(modalId).classList.remove('active');
+    const modal = document.getElementById(modalId);
+    if (modal instanceof HTMLDialogElement && modal.open) modal.close();
+    else modal.classList.remove('active');
 }
 
 // Update water UI
@@ -1144,19 +1105,23 @@ function updateUI(data) {
                 if (typeof lucide !== 'undefined') {
                     lucide.createIcons();
                 }
-                item.onclick = () => toggleItem(data.item_id, false);
+                item.querySelector('input[type=checkbox]').checked = true;
             } else {
                 item.classList.remove('completed');
                 item.querySelector('.item-check').classList.remove('checked');
                 item.querySelector('.item-check').innerHTML = '';
-                item.onclick = () => toggleItem(data.item_id, true);
+                item.querySelector('input[type=checkbox]').checked = false;
             }
         }
     }
     
     // Show celebration if day just completed
     if (data.day_just_completed) {
-        showCelebration(data.streak.current_streak);
+        if ([7, 30, 77].includes(Number(data.streak.current_streak))) {
+            showCelebration(data.streak.current_streak);
+        } else {
+            showFlash('success', 'Today counts. You made time for yourself.');
+        }
     }
 }
 
@@ -1169,13 +1134,8 @@ function escapeHtml(text) {
 // Show celebration overlay
 function showCelebration(streak) {
     document.getElementById('newStreakNumber').textContent = streak;
-    document.getElementById('celebrationOverlay').style.display = 'flex';
-}
-
-// Close celebration
-function closeCelebration() {
-    document.getElementById('celebrationOverlay').style.display = 'none';
-    location.reload();
+    const overlay = document.getElementById('celebrationOverlay');
+    if (!overlay.open) overlay.showModal();
 }
 
 // Close modal on outside click
